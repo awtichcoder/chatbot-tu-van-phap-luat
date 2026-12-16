@@ -6,15 +6,15 @@
 ## Trạng thái hiện tại
 
 - **Nhánh đang làm:** `main`. Từ 16/12/2026 Kiệt yêu cầu làm và push thẳng lên `main` (không qua nhánh `kiet` nữa). Nhánh của Khoa (`khoa`) chưa có trên remote.
-- **Commit mới nhất đã push trên `main`:** `14b0a3e` (17/12/2026) – "Thêm đánh giá câu trả lời (answer_eval) chạy được trên dữ liệu mẫu", sau đó là commit cập nhật `handoff.md` và `nhat-ki.md`.
+- **Commit mới nhất đã push trên `main`:** `74cdd73` (17/12/2026) – "Chạy answer_eval dry-run trên tập test thật; sửa khớp trích dẫn với tên văn bản thật", sau đó là commit cập nhật `handoff.md` và `nhat-ki.md`.
 - **Tiến độ theo giai đoạn:**
   - Giai đoạn 1 (dữ liệu): XONG. Kho luật `undertheseanlp/UTS_VLC` split 2026, 305 văn bản dùng được, 19.880 điều, 71.276 chunk. Xem `reports/data_stats.md`.
   - Giai đoạn 2–3 (retrieval): BM25 đã đánh giá trên máy local (1.633 câu test: Recall@5 = 0.284, Recall@10 = 0.360, MRR@10 = 0.267). Dense (bge-m3 + FAISS), hybrid (RRF) và rerank đã có code nhưng CHƯA có số liệu, cần chạy `notebooks/colab_embed.ipynb` trên GPU Colab.
-  - Sinh câu trả lời: ĐÃ CÓ CODE (`src/generation/answer.py`, `src/generation/citation_check.py`). CHƯA chạy với dữ liệu thật và CHƯA gọi LLM thật (chưa có `.env`).
-  - Đánh giá câu trả lời: ĐÃ CÓ CODE (`src/eval/answer_eval.py`). Mới chạy trên DỮ LIỆU MẪU ở chế độ dry-run (`reports/sample/answer_eval.md`, số liệu chỉ để kiểm tra pipeline). CHƯA chạy trên tập test thật.
-  - Test: `python -m pytest tests` pass 20/20.
+  - Sinh câu trả lời: ĐÃ CÓ CODE (`src/generation/answer.py`, `src/generation/citation_check.py`). ĐÃ chạy `--dry-run` trên dữ liệu thật (ngữ cảnh đúng Bộ luật Lao động cho câu hỏi mẫu). CHƯA gọi LLM thật (chưa có `.env`). Tên văn bản thật đã kiểm tra: 305/305 văn bản khớp trích dẫn theo 4 cách ghi (tên, tên + năm, tên + số hiệu, chữ thường).
+  - Đánh giá câu trả lời: ĐÃ chạy dry-run trên TẬP TEST THẬT (`reports/answer_eval.md`, 1.633 câu, BM25): 37,1% câu có ít nhất 1 điều gold trong ngữ cảnh, 28,4% điều gold nằm trong ngữ cảnh, trùng Hit@5 = 0.371 và Recall@5 = 0.284 trong `reports/retrieval.md`. Phần chấm câu trả lời và LLM-judge CHƯA có số vì chưa có khoá LLM. Kết quả mẫu vẫn ở `reports/sample/`.
+  - Test: `python -m pytest tests` pass 22/22.
   - Giao diện: CHƯA làm (đã khai báo `streamlit` trong `requirements.txt`).
-- **Vướng mắc của máy cloud chạy các phiên tự động:** cài đặt mạng không cho kết nối tới `huggingface.co`, nên không tải được kho luật và bộ hỏi–đáp (`python -m src.data.build` không chạy được). Cần cho phép `huggingface.co` trong cài đặt truy cập mạng của môi trường cloud, hoặc chạy bước dữ liệu trên máy local. Máy cloud đã cài thư viện trong `requirements.txt` trừ `sentence-transformers` và `faiss-cpu` (chỉ cần cho dense trên GPU).
+- **Máy cloud:** từ 17/12/2026 đã tải được dữ liệu từ Hugging Face (Kiệt đã mở các tên miền huggingface.co, hf.co và các tên miền tải file của HF trong cài đặt mạng). Mỗi phiên mới trên máy cloud vẫn phải chạy lại `python -m src.data.build` (khoảng 1–2 phút) và `python -m src.retrieval.build_bm25` (khoảng 1 phút) vì `data/processed/` và `indexes/` không commit. Chưa có `.env` nên chưa gọi được LLM.
 
 ## Danh sách file hiện tại
 
@@ -64,32 +64,23 @@ Thư mục `data/processed/`, `indexes/`, `logs/`, `data/cache/` bị `.gitignor
 
 ## File đã chỉnh sửa trong session này
 
-- `src/eval/answer_eval.py` (mới): `load_sample()`, `sample_retriever()`, `load_real()`, `context_scores()`, `answer_scores()`, `parse_judge()`, `evaluate()`, `summarize()`, `write_report()`, CLI.
-- `data/sample/answer_eval_sample.json` (mới): dữ liệu mẫu.
-- `reports/sample/answer_eval.md` (mới): kết quả `--sample --dry-run`.
-- `tests/test_answer_eval.py` (mới): 8 test.
-- `src/generation/citation_check.py`: thêm `match_citations()` (ghép trích dẫn với điều trong ngữ cảnh); `check_citations()` dùng lại hàm này.
-- `src/generation/answer.py`: mỗi điều trong ngữ cảnh có thêm `article_key`.
-- `config.yaml`: thêm mục `eval.answer`.
-- `.gitignore`: bỏ qua `reports/sample/runs/`.
+- `src/generation/citation_check.py`: `RE_YEAR` không lấy năm nằm trong số hiệu (vd `100/2015/QH13` trong tên luật sửa đổi); `extract_citations()` gộp khoảng trắng và xuống dòng trước khi tách trích dẫn.
+- `src/generation/answer.py`: `context_articles()` gộp khoảng trắng và xuống dòng trong `law_title`.
+- `tests/test_generation.py`: thêm 2 test cho hai lỗi trên.
+- `reports/answer_eval.md`, `reports/runs/answer_eval.parquet`, `reports/runs/answer_eval_metrics.json` (mới): kết quả dry-run trên tập test thật.
 - `handoff.md`, `nhat-ki.md`: cập nhật cuối session.
 
 ## Bước tiếp theo
 
 Làm theo thứ tự, trên `main`:
 
-1. **Chạy với dữ liệu thật** (ĐANG CHỜ: máy cloud cần được cho phép truy cập `huggingface.co`; hoặc làm trên máy local có mạng):
-   `python -m src.data.build`, `python -m src.retrieval.build_bm25`, rồi
-   `python -m src.generation.answer "Người lao động nghỉ việc không báo trước có được trả lương không?" --dry-run` và
-   `python -m src.eval.answer_eval --dry-run --max-questions 200`. Xem tỷ lệ điều gold có trong ngữ cảnh (nên gần Hit@5 của BM25 trong `reports/retrieval.md`); nếu prompt quá dài thì giảm `generation.max_chars_per_article` hoặc tắt `expand_articles`. Kiểm tra `law_title` thật có khớp được cách LLM ghi tên văn bản không (`_law_matches` trong `citation_check.py`).
-2. **Khi có `.env` hợp lệ:** `python -m src.eval.answer_eval` (50 câu, gọi LLM + judge), commit `reports/answer_eval.md`.
-3. **Giao diện `app.py` bằng Streamlit** (làm được ngay, không cần dữ liệu thật nếu dùng chế độ mẫu): ô nhập câu hỏi, hiện câu trả lời, danh sách điều luật trong ngữ cảnh, cảnh báo trích dẫn không khớp. Nên có cờ chạy trên dữ liệu mẫu (`load_sample()` + `sample_retriever()`) để demo khi chưa có kho luật.
-4. Khi có Colab (cần GPU): chạy `notebooks/colab_embed.ipynb`, đưa `reports/` về repo, cập nhật `reports/retrieval.md` với 4 dòng bm25/dense/hybrid/hybrid_rerank và đổi `generation.method` sang phương pháp tốt nhất.
+1. **Giao diện `app.py` bằng Streamlit** (làm được ngay): ô nhập câu hỏi, hiện câu trả lời, danh sách điều luật trong ngữ cảnh, cảnh báo trích dẫn không khớp. Dùng `Retriever` + `context_articles()` trên dữ liệu thật khi có `data/processed/` và `indexes/bm25.pkl`; có cờ chạy dữ liệu mẫu (`load_sample()` + `sample_retriever()`) để demo khi chưa build. Khi chưa có `.env` thì hiện ngữ cảnh như `--dry-run`. Tách phần logic khỏi giao diện để viết test.
+2. **Khi có `.env` hợp lệ** (Kiệt tự tạo, không commit): `python scripts/test_api.py`, rồi `python -m src.eval.answer_eval` (50 câu, gọi LLM + judge), commit `reports/answer_eval.md` (sẽ ghi đè bản dry-run hiện tại; giữ số dry-run trong `nhat-ki.md`).
+3. Khi có Colab (cần GPU): chạy `notebooks/colab_embed.ipynb`, đưa `reports/` về repo, cập nhật `reports/retrieval.md` với 4 dòng bm25/dense/hybrid/hybrid_rerank và đổi `generation.method` sang phương pháp tốt nhất. BM25 chỉ đưa được điều đúng vào ngữ cảnh ở 37% câu, nên đây là chỗ cải thiện lớn nhất cho chất lượng câu trả lời.
 
 ## Đích đến của bước kế tiếp
 
-- Nếu đã mở được `huggingface.co`: lệnh `--dry-run` ở bước 1 chạy được trên dữ liệu thật và có `reports/answer_eval.md` (dry-run) cho tập test thật.
-- Nếu chưa: có `app.py` chạy được bằng `streamlit run app.py` ở chế độ dữ liệu mẫu, kèm test cho phần không phụ thuộc giao diện; `python -m pytest tests` pass toàn bộ.
+- Có `app.py` chạy được bằng `streamlit run app.py` (dữ liệu thật nếu đã build, dữ liệu mẫu nếu chưa), kèm test cho phần không phụ thuộc giao diện; `python -m pytest tests` pass toàn bộ.
 
 ## Quy trình cuối mỗi session
 

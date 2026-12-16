@@ -73,3 +73,20 @@ Mẫu:
 - Commit liên quan:
   - `14b0a3e` – Thêm đánh giá câu trả lời (answer_eval) chạy được trên dữ liệu mẫu.
   - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
+
+## [17/12/2026 05:55 (UTC+7)] - Kiệt (Claude làm hộ) - main
+- Việc đã làm:
+  - Máy cloud đã tải được kho luật `undertheseanlp/UTS_VLC` và bộ hỏi–đáp từ Hugging Face sau khi Kiệt mở các tên miền HF trong cài đặt mạng. `python -m src.data.build` ra đúng số cũ: 305 văn bản, 19.880 điều, 71.276 chunk, 1.633 câu test.
+  - `python -m src.retrieval.build_bm25` (65 giây), chạy thử `python -m src.generation.answer "Người lao động nghỉ việc không báo trước có được trả lương không?" --dry-run`: ngữ cảnh lấy 5 điều của Bộ luật Lao động (Điều 168, 115, 35, 99, 100).
+  - `python -m src.eval.answer_eval --dry-run` trên toàn bộ 1.633 câu test: 37,1% câu có ít nhất 1 điều gold trong ngữ cảnh, 28,4% điều gold nằm trong ngữ cảnh, 5 điều mỗi câu. Hai số này trùng Hit@5 = 0.371 và Recall@5 = 0.284 của BM25 trong `reports/retrieval.md`, nghĩa là bước gộp về cấp điều của phần sinh câu trả lời không làm mất điều nào. Lượt 200 câu đầu cho 32,5% / 25,2%.
+  - Kiểm tra tên văn bản thật với `match_citations()`: lấy một điều của mỗi văn bản, ghi trích dẫn theo 4 cách (tên, tên + năm, tên + số hiệu, chữ thường). Ban đầu 4/305 văn bản không khớp; sau khi sửa thì 305/305 khớp.
+- Quyết định kỹ thuật và lý do:
+  - Năm ban hành trong trích dẫn chỉ lấy năm đứng riêng, không lấy năm nằm trong số hiệu: tên luật sửa đổi hay chứa số hiệu của luật được sửa (vd "Luật Sửa đổi, bổ sung một số điều của Bộ luật Hình sự số 100/2015/QH13", ban hành 2017), trước đây bị coi là "sai năm ban hành".
+  - Gộp khoảng trắng và xuống dòng ở tên văn bản (cả trong ngữ cảnh lẫn khi tách trích dẫn): hai tiêu đề trong kho luật viết hoa và có xuống dòng, làm regex trích dẫn không bắt được.
+  - Chỉ chạy dry-run vì chưa có `.env`; không thêm khoá nào vào repo. Báo cáo thật ở `reports/answer_eval.md`, báo cáo mẫu vẫn ở `reports/sample/`.
+  - Không commit `data/processed/` và `indexes/` (đã `.gitignore`); chỉ commit `reports/runs/answer_eval.parquet` (212 KB) giống `bm25.parquet` đã có.
+- Vấn đề gặp phải và cách xử lý:
+  - Lần chạy lại `src.data.build` đổi thứ tự hai dòng có cùng số câu trong bảng lĩnh vực của `reports/data_stats.md`; không có thay đổi thật nên giữ nguyên file cũ.
+- Commit liên quan:
+  - `74cdd73` – Chạy answer_eval dry-run trên tập test thật; sửa khớp trích dẫn với tên văn bản thật.
+  - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
