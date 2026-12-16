@@ -226,3 +226,12 @@ eval:
   max_questions: null           # null = toàn bộ tập test
   report_file: retrieval.md     # trong paths.reports_dir
   runs_dir: runs                # trong paths.reports_dir: kết quả xếp hạng từng câu hỏi (parquet)
+
+generation:
+  method: bm25                  # phương pháp truy xuất mặc định cho answer(); đổi sau khi có số liệu dense/hybrid
+  k_chunks: 30                  # số chunk lấy ra trước khi gộp về cấp điều
+  max_articles: 5               # số điều luật tối đa đưa vào <ngu_canh>
+  max_chars_per_article: 3000   # cắt bớt điều quá dài để prompt không phình
+  expand_articles: true         # true = đưa cả điều (mọi khoản) vào ngữ cảnh, không chỉ khoản được tìm thấy
+  prompt_file: answer.txt
+  effort: low
