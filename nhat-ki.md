@@ -53,3 +53,23 @@ Mẫu:
 - Commit liên quan:
   - `aa831a8` – Thêm phần sinh câu trả lời có dry-run, kiểm tra trích dẫn và test.
   - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
+
+## [17/12/2026 05:25 (UTC+7)] - Kiệt (Claude làm hộ) - main
+- Việc đã làm:
+  - Cài thư viện của project lên máy cloud (Kiệt đồng ý), trừ `sentence-transformers` và `faiss-cpu`.
+  - Thử chạy trên dữ liệu thật nhưng không tải được kho luật (máy cloud không vào được `huggingface.co`). Kiệt chọn viết phần đánh giá với dữ liệu mẫu trước.
+  - Viết `src/eval/answer_eval.py`, file dữ liệu mẫu `data/sample/answer_eval_sample.json`, `tests/test_answer_eval.py`; chạy `python -m src.eval.answer_eval --sample --dry-run` ra `reports/sample/answer_eval.md`.
+- Quyết định kỹ thuật và lý do:
+  - Tách chỉ số thành hai nhóm: phần ngữ cảnh (không cần LLM, chạy được với `--dry-run`) và phần câu trả lời (cần LLM), để đo được chất lượng truy xuất ngay cả khi chưa có API key.
+  - Chỉ số câu trả lời đo bằng code (có trích dẫn, mọi trích dẫn khớp ngữ cảnh, trích trúng điều gold, từ chối) bên cạnh LLM-judge, vì judge tốn tiền và có thể chấm lệch; số đo bằng code rẻ và lặp lại được.
+  - Thêm `match_citations()` trả về điều khớp của từng trích dẫn để biết câu trả lời có trích trúng điều gold không; `check_citations()` dùng lại nên hành vi cũ giữ nguyên.
+  - Dữ liệu mẫu để trong `data/sample/` (được commit) và ghi rõ là DỮ LIỆU MẪU, nội dung rút gọn, không phải văn bản chính thức. Lượt chạy `--sample` ghi vào `reports/sample/`, có dòng cảnh báo đầu báo cáo, để không lẫn với kết quả thật trong `reports/`.
+  - Lỗi ở một câu (truy xuất hoặc gọi LLM) được ghi vào cột `error` và lượt chạy tiếp tục, để một lỗi mạng không làm mất cả 50 câu đã trả tiền.
+  - Mặc định 50 câu mỗi lượt có gọi LLM (`eval.answer.max_questions`) để giữ chi phí nhỏ.
+- Vấn đề gặp phải và cách xử lý:
+  - Máy cloud không vào được `huggingface.co` (bị chặn bởi cài đặt mạng): chưa chạy được bước dữ liệu thật; ghi thành bước đang chờ trong `handoff.md`.
+  - Kết quả mẫu 100% điều gold có trong ngữ cảnh là do kho mẫu chỉ có 8 điều và ngữ cảnh lấy 5 điều; không có ý nghĩa đánh giá, chỉ chứng tỏ pipeline chạy đúng.
+  - Test bắt được lỗi tiêu đề chunk mẫu ghi "Khoản 2.0" do cột số khoản kiểu Int64; đã ép về `int`.
+- Commit liên quan:
+  - `14b0a3e` – Thêm đánh giá câu trả lời (answer_eval) chạy được trên dữ liệu mẫu.
+  - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
