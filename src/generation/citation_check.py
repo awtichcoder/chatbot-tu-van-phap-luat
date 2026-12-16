@@ -29,7 +29,9 @@ RE_CITE = re.compile(
     r",\s*(?P<law>.+?)\s*$",
     re.IGNORECASE,
 )
-RE_YEAR = re.compile(r"\b((?:19|20)\d{2})\b")
+# Năm đứng riêng ("Bộ luật Lao động 2019"), không lấy năm nằm trong số hiệu ("100/2015/QH13"):
+# luật sửa đổi hay ghi số hiệu của luật được sửa trong tên, năm đó không phải năm ban hành.
+RE_YEAR = re.compile(r"(?<![/\d])((?:19|20)\d{2})(?![/\d])")
 
 
 @dataclass
@@ -47,6 +49,7 @@ def extract_citations(answer: str) -> list[Citation]:
     out: list[Citation] = []
     for m in RE_BRACKET.finditer(answer):
         for part in m.group(1).split(";"):
+            part = " ".join(part.split())  # tên văn bản có thể bị xuống dòng
             c = RE_CITE.match(part)
             if not c:
                 continue

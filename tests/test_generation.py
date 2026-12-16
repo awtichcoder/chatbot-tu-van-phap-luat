@@ -128,3 +128,23 @@ def test_answer_checks_citations(chunks, monkeypatch):
     res = answer("câu hỏi", retriever=_FakeRetriever(chunks))
     assert res["answer"] == fake["text"]
     assert [c["article_no"] for c in res["invalid_citations"]] == ["99"]
+
+
+def test_citation_year_inside_law_number_is_ignored():
+    # Luật sửa đổi ghi số hiệu của luật được sửa trong tên: năm 2015 trong "100/2015/QH13" không phải năm ban hành.
+    title = "Luật Sửa đổi, bổ sung một số điều của Bộ luật Hình sự số 100/2015/QH13"
+    art = {"law_id": "12/2017/QH14", "law_title": title, "law_year": 2017, "article_no": "1", "clauses": []}
+    (c,) = extract_citations(f"[Điều 1, {title}]")
+    assert c.year is None
+    assert check_citations(f"Theo [Điều 1, {title}].", [art]) == []
+    (c,) = extract_citations("[Điều 1, Bộ luật Lao động 2019]")
+    assert c.year == 2019
+
+
+def test_citation_law_name_with_line_break():
+    title = "LUẬT\nSỬA ĐỔI, BỔ SUNG MỘT SỐ ĐIỀU\nCỦA LUẬT TỔ CHỨC VIỆN KIỂM SÁT NHÂN DÂN"
+    rows = pd.DataFrame([_row("82/2025/QH15", title, 2025, "1", "Sửa đổi", None, "Nội dung.")])
+    (art,) = context_articles(rows)
+    assert "\n" not in art["law_title"]
+    (c,) = extract_citations(f"[Điều 1, {title}]")
+    assert check_citations(f"Theo [Điều 1, {title}].", [art]) == []

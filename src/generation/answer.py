@@ -67,7 +67,7 @@ def context_articles(rows: pd.DataFrame, max_articles: int = 5,
         year = first.get("law_year")
         out.append({
             "article_key": f"{first['law_id']}#{first['article_no']}",
-            "law_id": str(first["law_id"]), "law_title": str(first["law_title"]),
+            "law_id": str(first["law_id"]), "law_title": " ".join(str(first["law_title"]).split()),
             "law_year": int(year) if year is not None and pd.notna(year) else None,
             "article_no": str(first["article_no"]), "article_title": str(first.get("article_title") or ""),
             "clauses": [int(c) for c in part["clause_no"] if c is not None and pd.notna(c)],
