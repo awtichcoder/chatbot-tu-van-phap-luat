@@ -1,0 +1,202 @@
+{
+ "_ghi_chu": "DỮ LIỆU MẪU để chạy thử src.eval.answer_eval khi chưa tải được kho luật thật. Nội dung điều luật được rút gọn, KHÔNG phải văn bản chính thức, không dùng để tra cứu hay trả lời người dùng.",
+ "chunks": [
+  {
+   "law_id": "45/2019/QH14",
+   "law_title": "Bộ luật Lao động",
+   "law_type": "code",
+   "law_year": 2019,
+   "article_no": "35",
+   "article_title": "Quyền đơn phương chấm dứt hợp đồng lao động của người lao động",
+   "clause_no": 1,
+   "text": "Người lao động có quyền đơn phương chấm dứt hợp đồng lao động nhưng phải báo trước cho người sử dụng lao động: ít nhất 45 ngày nếu làm việc theo hợp đồng lao động không xác định thời hạn; ít nhất 30 ngày nếu làm việc theo hợp đồng lao động xác định thời hạn có thời hạn từ 12 tháng đến 36 tháng; ít nhất 03 ngày làm việc nếu làm việc theo hợp đồng lao động xác định thời hạn có thời hạn dưới 12 tháng."
+  },
+  {
+   "law_id": "45/2019/QH14",
+   "law_title": "Bộ luật Lao động",
+   "law_type": "code",
+   "law_year": 2019,
+   "article_no": "35",
+   "article_title": "Quyền đơn phương chấm dứt hợp đồng lao động của người lao động",
+   "clause_no": 2,
+   "text": "Người lao động có quyền đơn phương chấm dứt hợp đồng lao động không cần báo trước khi không được bố trí theo đúng công việc, địa điểm làm việc hoặc không được bảo đảm điều kiện làm việc theo thỏa thuận; không được trả đủ lương hoặc trả lương không đúng thời hạn; bị ngược đãi, đánh đập, bị cưỡng bức lao động; bị quấy rối tình dục tại nơi làm việc."
+  },
+  {
+   "law_id": "45/2019/QH14",
+   "law_title": "Bộ luật Lao động",
+   "law_type": "code",
+   "law_year": 2019,
+   "article_no": "40",
+   "article_title": "Nghĩa vụ của người lao động khi đơn phương chấm dứt hợp đồng lao động trái pháp luật",
+   "clause_no": 1,
+   "text": "Không được trợ cấp thôi việc."
+  },
+  {
+   "law_id": "45/2019/QH14",
+   "law_title": "Bộ luật Lao động",
+   "law_type": "code",
+   "law_year": 2019,
+   "article_no": "40",
+   "article_title": "Nghĩa vụ của người lao động khi đơn phương chấm dứt hợp đồng lao động trái pháp luật",
+   "clause_no": 2,
+   "text": "Phải bồi thường cho người sử dụng lao động nửa tháng tiền lương theo hợp đồng lao động và một khoản tiền tương ứng với tiền lương theo hợp đồng lao động trong những ngày không báo trước."
+  },
+  {
+   "law_id": "45/2019/QH14",
+   "law_title": "Bộ luật Lao động",
+   "law_type": "code",
+   "law_year": 2019,
+   "article_no": "40",
+   "article_title": "Nghĩa vụ của người lao động khi đơn phương chấm dứt hợp đồng lao động trái pháp luật",
+   "clause_no": 3,
+   "text": "Phải hoàn trả cho người sử dụng lao động chi phí đào tạo."
+  },
+  {
+   "law_id": "45/2019/QH14",
+   "law_title": "Bộ luật Lao động",
+   "law_type": "code",
+   "law_year": 2019,
+   "article_no": "48",
+   "article_title": "Trách nhiệm khi chấm dứt hợp đồng lao động",
+   "clause_no": 1,
+   "text": "Trong thời hạn 14 ngày làm việc kể từ ngày chấm dứt hợp đồng lao động, hai bên có trách nhiệm thanh toán đầy đủ các khoản tiền có liên quan đến quyền lợi của mỗi bên; trường hợp đặc biệt có thể kéo dài nhưng không được quá 30 ngày."
+  },
+  {
+   "law_id": "45/2019/QH14",
+   "law_title": "Bộ luật Lao động",
+   "law_type": "code",
+   "law_year": 2019,
+   "article_no": "113",
+   "article_title": "Nghỉ hằng năm",
+   "clause_no": 1,
+   "text": "Người lao động làm việc đủ 12 tháng cho một người sử dụng lao động thì được nghỉ hằng năm, hưởng nguyên lương theo hợp đồng lao động: 12 ngày làm việc đối với người làm công việc trong điều kiện bình thường."
+  },
+  {
+   "law_id": "45/2019/QH14",
+   "law_title": "Bộ luật Lao động",
+   "law_type": "code",
+   "law_year": 2019,
+   "article_no": "139",
+   "article_title": "Nghỉ thai sản",
+   "clause_no": 1,
+   "text": "Lao động nữ được nghỉ thai sản trước và sau khi sinh con là 06 tháng; thời gian nghỉ trước khi sinh không quá 02 tháng."
+  },
+  {
+   "law_id": "52/2014/QH13",
+   "law_title": "Luật Hôn nhân và gia đình",
+   "law_type": "law",
+   "law_year": 2014,
+   "article_no": "8",
+   "article_title": "Điều kiện kết hôn",
+   "clause_no": 1,
+   "text": "Nam, nữ kết hôn với nhau phải tuân theo các điều kiện: nam từ đủ 20 tuổi trở lên, nữ từ đủ 18 tuổi trở lên; việc kết hôn do nam và nữ tự nguyện quyết định; không bị mất năng lực hành vi dân sự; không thuộc trường hợp cấm kết hôn."
+  },
+  {
+   "law_id": "52/2014/QH13",
+   "law_title": "Luật Hôn nhân và gia đình",
+   "law_type": "law",
+   "law_year": 2014,
+   "article_no": "51",
+   "article_title": "Quyền yêu cầu giải quyết ly hôn",
+   "clause_no": 1,
+   "text": "Vợ, chồng hoặc cả hai người có quyền yêu cầu Tòa án giải quyết ly hôn."
+  },
+  {
+   "law_id": "52/2014/QH13",
+   "law_title": "Luật Hôn nhân và gia đình",
+   "law_type": "law",
+   "law_year": 2014,
+   "article_no": "51",
+   "article_title": "Quyền yêu cầu giải quyết ly hôn",
+   "clause_no": 2,
+   "text": "Cha, mẹ, người thân thích khác có quyền yêu cầu Tòa án giải quyết ly hôn khi một bên vợ, chồng do bị bệnh tâm thần không thể nhận thức, làm chủ được hành vi của mình, đồng thời là nạn nhân của bạo lực gia đình."
+  },
+  {
+   "law_id": "52/2014/QH13",
+   "law_title": "Luật Hôn nhân và gia đình",
+   "law_type": "law",
+   "law_year": 2014,
+   "article_no": "51",
+   "article_title": "Quyền yêu cầu giải quyết ly hôn",
+   "clause_no": 3,
+   "text": "Chồng không có quyền yêu cầu ly hôn trong trường hợp vợ đang có thai, sinh con hoặc đang nuôi con dưới 12 tháng tuổi."
+  },
+  {
+   "law_id": "91/2015/QH13",
+   "law_title": "Bộ luật Dân sự",
+   "law_type": "code",
+   "law_year": 2015,
+   "article_no": "429",
+   "article_title": "Thời hiệu khởi kiện về hợp đồng",
+   "clause_no": null,
+   "text": "Thời hiệu khởi kiện để yêu cầu Tòa án giải quyết tranh chấp hợp đồng là 03 năm, kể từ ngày người có quyền yêu cầu biết hoặc phải biết quyền và lợi ích hợp pháp của mình bị xâm phạm."
+  }
+ ],
+ "questions": [
+  {
+   "qa_id": "mau-01",
+   "question": "Tôi nghỉ việc không báo trước thì có phải bồi thường cho công ty không?",
+   "gold": [
+    "45/2019/QH14#35",
+    "45/2019/QH14#40"
+   ],
+   "reference": "Nếu nghỉ không báo trước mà không thuộc các trường hợp được nghỉ ngay, người lao động phải bồi thường nửa tháng lương cộng tiền lương những ngày không báo trước và không được trợ cấp thôi việc."
+  },
+  {
+   "qa_id": "mau-02",
+   "question": "Hợp đồng không xác định thời hạn muốn nghỉ việc thì phải báo trước bao nhiêu ngày?",
+   "gold": [
+    "45/2019/QH14#35"
+   ],
+   "reference": "Phải báo trước ít nhất 45 ngày."
+  },
+  {
+   "qa_id": "mau-03",
+   "question": "Sau khi nghỉ việc bao lâu thì công ty phải thanh toán hết tiền lương?",
+   "gold": [
+    "45/2019/QH14#48"
+   ],
+   "reference": "Trong 14 ngày làm việc, trường hợp đặc biệt không quá 30 ngày."
+  },
+  {
+   "qa_id": "mau-04",
+   "question": "Làm đủ một năm thì được nghỉ phép năm bao nhiêu ngày?",
+   "gold": [
+    "45/2019/QH14#113"
+   ],
+   "reference": "12 ngày làm việc nếu làm công việc trong điều kiện bình thường."
+  },
+  {
+   "qa_id": "mau-05",
+   "question": "Lao động nữ được nghỉ thai sản bao lâu?",
+   "gold": [
+    "45/2019/QH14#139"
+   ],
+   "reference": "06 tháng, trước khi sinh không quá 02 tháng."
+  },
+  {
+   "qa_id": "mau-06",
+   "question": "Nữ bao nhiêu tuổi thì được đăng ký kết hôn?",
+   "gold": [
+    "52/2014/QH13#8"
+   ],
+   "reference": "Nữ từ đủ 18 tuổi."
+  },
+  {
+   "qa_id": "mau-07",
+   "question": "Vợ đang mang thai thì chồng có được yêu cầu ly hôn không?",
+   "gold": [
+    "52/2014/QH13#51"
+   ],
+   "reference": "Không, chồng không có quyền yêu cầu ly hôn khi vợ đang có thai."
+  },
+  {
+   "qa_id": "mau-08",
+   "question": "Thời hiệu khởi kiện tranh chấp hợp đồng mua bán là bao lâu?",
+   "gold": [
+    "91/2015/QH13#429"
+   ],
+   "reference": "03 năm kể từ ngày biết hoặc phải biết quyền lợi bị xâm phạm."
+  }
+ ]
+}

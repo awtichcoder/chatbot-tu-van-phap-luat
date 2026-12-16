@@ -37,7 +37,7 @@ def context_articles(rows: pd.DataFrame, max_articles: int = 5,
     """Gộp các chunk đã xếp hạng về cấp điều (giữ thứ tự xuất hiện đầu tiên), lấy tối đa max_articles điều.
 
     all_chunks: nếu truyền vào, mỗi điều lấy đủ mọi khoản từ bảng này thay vì chỉ các khoản được tìm thấy.
-    Mỗi phần tử: law_id, law_title, law_year, article_no, article_title, clauses, text.
+    Mỗi phần tử: article_key, law_id, law_title, law_year, article_no, article_title, clauses, text.
     """
     if rows.empty:
         return []
@@ -66,6 +66,7 @@ def context_articles(rows: pd.DataFrame, max_articles: int = 5,
             text = text[:max_chars_per_article].rstrip() + " […]"
         year = first.get("law_year")
         out.append({
+            "article_key": f"{first['law_id']}#{first['article_no']}",
             "law_id": str(first["law_id"]), "law_title": str(first["law_title"]),
             "law_year": int(year) if year is not None and pd.notna(year) else None,
             "article_no": str(first["article_no"]), "article_title": str(first.get("article_title") or ""),

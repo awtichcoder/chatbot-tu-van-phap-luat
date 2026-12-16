@@ -19,7 +19,7 @@ from typing import Any
 
 from src.data.citations import norm_law_name, norm_text
 
-__all__ = ["Citation", "extract_citations", "check_citations"]
+__all__ = ["Citation", "extract_citations", "match_citations", "check_citations"]
 
 RE_BRACKET = re.compile(r"\[([^\[\]]+)\]")
 RE_CITE = re.compile(
@@ -86,17 +86,14 @@ def _law_matches(cited: str, art: dict[str, Any], aliases: dict[str, str]) -> bo
     return a == b or b.startswith(a + " ") or a.startswith(b + " ")
 
 
-def check_citations(answer: str, articles: list[dict[str, Any]],
-                    aliases: dict[str, str] | None = None) -> list[dict[str, Any]]:
-    """Trả về danh sách trích dẫn KHÔNG khớp ngữ cảnh, mỗi phần tử có thêm trường "reason".
-
-    articles: danh sách điều đã đưa vào ngữ cảnh, mỗi điều là dict có law_id, law_title,
-    law_year (có thể None), article_no, clauses (list số khoản, rỗng nếu điều không chia khoản).
-    """
+def match_citations(answer: str, articles: list[dict[str, Any]],
+                    aliases: dict[str, str] | None = None) -> list[tuple[Citation, dict[str, Any] | None, str | None]]:
+    """Ghép từng trích dẫn với điều trong ngữ cảnh: [(trích dẫn, điều khớp hoặc None, lý do sai hoặc None)]."""
     aliases = _aliases() if aliases is None else aliases
-    invalid: list[dict[str, Any]] = []
+    out: list[tuple[Citation, dict[str, Any] | None, str | None]] = []
     for c in extract_citations(answer):
         same_law = [a for a in articles if _law_matches(c.law_name, a, aliases)]
+        hit: dict[str, Any] | None = None
         reason = None
         if not same_law:
             reason = "văn bản không có trong ngữ cảnh"
@@ -106,8 +103,24 @@ def check_citations(answer: str, articles: list[dict[str, Any]],
             arts = [a for a in same_law if str(a["article_no"]).lower() == c.article_no]
             if not arts:
                 reason = "điều không có trong ngữ cảnh"
-            elif c.clause_no is not None and not any(c.clause_no in (a.get("clauses") or []) for a in arts):
-                reason = "khoản không có trong ngữ cảnh"
-        if reason:
-            invalid.append({**asdict(c), "reason": reason})
-    return invalid
+            elif c.clause_no is not None:
+                with_clause = [a for a in arts if c.clause_no in (a.get("clauses") or [])]
+                if with_clause:
+                    hit = with_clause[0]
+                else:
+                    reason = "khoản không có trong ngữ cảnh"
+            else:
+                hit = arts[0]
+        out.append((c, hit, reason))
+    return out
+
+
+def check_citations(answer: str, articles: list[dict[str, Any]],
+                    aliases: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """Trả về danh sách trích dẫn KHÔNG khớp ngữ cảnh, mỗi phần tử có thêm trường "reason".
+
+    articles: danh sách điều đã đưa vào ngữ cảnh, mỗi điều là dict có law_id, law_title,
+    law_year (có thể None), article_no, clauses (list số khoản, rỗng nếu điều không chia khoản).
+    """
+    return [{**asdict(c), "reason": reason}
+            for c, _, reason in match_citations(answer, articles, aliases) if reason]

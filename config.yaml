@@ -226,6 +226,14 @@ eval:
   max_questions: null           # null = toàn bộ tập test
   report_file: retrieval.md     # trong paths.reports_dir
   runs_dir: runs                # trong paths.reports_dir: kết quả xếp hạng từng câu hỏi (parquet)
+  answer:                       # đánh giá câu trả lời: python -m src.eval.answer_eval
+    max_questions: 50           # số câu test chạy mỗi lần (gọi LLM nên giữ nhỏ)
+    report_file: answer_eval.md # trong paths.reports_dir
+    judge: true                 # chấm bằng LLM theo prompts/judge.txt
+    judge_prompt: judge.txt
+    judge_effort: low
+    sample_file: data/sample/answer_eval_sample.json   # DỮ LIỆU MẪU, dùng với --sample
+    sample_report_dir: sample   # trong paths.reports_dir: báo cáo của lần chạy mẫu
 
 generation:
   method: bm25                  # phương pháp truy xuất mặc định cho answer(); đổi sau khi có số liệu dense/hybrid
