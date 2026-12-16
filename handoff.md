@@ -5,13 +5,13 @@
 
 ## Trạng thái hiện tại
 
-- **Nhánh đang làm:** `kiet` (tách từ `main`). Nhánh của Khoa (`khoa`) chưa có trên remote.
-- **Commit mới nhất đã push trên `main`:** `4a36ad0` (16/12/2026) – "Khởi tạo chatbot tư vấn pháp luật RAG: dữ liệu, BM25, lớp LLM".
-- **Commit của session này:** commit thêm `handoff.md` và `nhat-ki.md` trên nhánh `kiet` (xem mục mới nhất trong `nhat-ki.md`).
+- **Nhánh đang làm:** `main`. Từ 16/12/2026 Kiệt yêu cầu làm và push thẳng lên `main` (không qua nhánh `kiet` nữa). Nhánh của Khoa (`khoa`) chưa có trên remote.
+- **Commit mới nhất đã push trên `main`:** `aa831a8` (17/12/2026) – "Thêm phần sinh câu trả lời có dry-run, kiểm tra trích dẫn và test", sau đó là commit cập nhật `handoff.md` và `nhat-ki.md`.
 - **Tiến độ theo giai đoạn:**
-  - Giai đoạn 1 (dữ liệu): XONG. Kho luật `undertheseanlp/UTS_VLC` split 2026, 305 văn bản dùng được, 19.880 điều, 71.276 chunk; đã bổ sung 7 văn bản bị lỗi, sửa 13 tiêu đề, loại 2 văn bản. Xem `reports/data_stats.md`.
-  - Giai đoạn 2–3 (retrieval): BM25 đã đánh giá trên máy local (1.633 câu test: Recall@5 = 0.284, Recall@10 = 0.360, MRR@10 = 0.267). Code dense (bge-m3 + FAISS), hybrid (RRF) và rerank (bge-reranker-v2-m3) đã viết nhưng CHƯA có số liệu, vì cần chạy `notebooks/colab_embed.ipynb` trên GPU Colab.
-  - Giai đoạn sinh câu trả lời: CHƯA làm. `src/generation/` và `src/augment/` mới chỉ có `__init__.py`. Prompt đã có sẵn trong `prompts/`.
+  - Giai đoạn 1 (dữ liệu): XONG. Kho luật `undertheseanlp/UTS_VLC` split 2026, 305 văn bản dùng được, 19.880 điều, 71.276 chunk. Xem `reports/data_stats.md`.
+  - Giai đoạn 2–3 (retrieval): BM25 đã đánh giá trên máy local (1.633 câu test: Recall@5 = 0.284, Recall@10 = 0.360, MRR@10 = 0.267). Dense (bge-m3 + FAISS), hybrid (RRF) và rerank đã có code nhưng CHƯA có số liệu, cần chạy `notebooks/colab_embed.ipynb` trên GPU Colab.
+  - Giai đoạn sinh câu trả lời: ĐÃ CÓ CODE. `src/generation/answer.py` (ngữ cảnh cấp điều, gọi LLM, `--dry-run`) và `src/generation/citation_check.py` (bắt trích dẫn không khớp ngữ cảnh). `tests/test_generation.py` pass 12/12. CHƯA chạy thử với dữ liệu thật (máy chạy phiên này chưa build `chunks.parquet`/`bm25.pkl`) và CHƯA gọi LLM thật (chưa có `.env`).
+  - Đánh giá câu trả lời (LLM-judge với `prompts/judge.txt`): CHƯA làm.
   - Giao diện: CHƯA làm (đã khai báo `streamlit` trong `requirements.txt`).
 
 ## Danh sách file hiện tại
@@ -55,32 +55,30 @@ Thư mục `data/processed/`, `indexes/`, `logs/`, `data/cache/` bị `.gitignor
 
 ## File đã chỉnh sửa trong session này
 
-- `handoff.md` (mới): tạo file bàn giao theo cấu trúc bắt buộc.
-- `nhat-ki.md` (mới): tạo nhật ký kỹ thuật và mục đầu tiên.
-- Không đổi code.
+- `src/generation/answer.py` (mới): `context_articles()`, `build_context()`, `format_context()`, `build_user_input()`, `answer()`, CLI `python -m src.generation.answer "câu hỏi" [--method] [--dry-run] [--json]`.
+- `src/generation/citation_check.py` (mới): `extract_citations()`, `check_citations()`.
+- `tests/__init__.py`, `tests/test_generation.py` (mới): 12 test, không gọi LLM, không cần dữ liệu đã build.
+- `config.yaml`: thêm mục `generation` (method, k_chunks, max_articles, max_chars_per_article, expand_articles, prompt_file, effort).
+- `handoff.md`, `nhat-ki.md`: cập nhật cuối session.
 
 ## Bước tiếp theo
 
-Làm theo thứ tự, mỗi mục có thể bắt đầu ngay trên nhánh `kiet`:
+Làm theo thứ tự, trên `main`:
 
-1. **Viết `src/generation/answer.py`** (không cần GPU):
-   - Hàm `build_context(rows: pd.DataFrame, max_articles: int = 5) -> str`: gộp các chunk từ `Retriever().search(question, method="bm25", k=30)` về cấp điều (theo `article_key`), lấy tối đa 5 điều, mỗi điều ghi `law_title (law_id) – Điều article_no. article_title` rồi `text` các khoản theo `clause_no`, bọc trong `<ngu_canh>...</ngu_canh>`.
-   - Hàm `answer(question: str, method: str = "bm25") -> dict`: gọi `call_llm("answer.txt", question + context, effort="low")`, trả về `{"answer", "articles", "usage"}`.
-   - CLI: `python -m src.generation.answer "câu hỏi" [--method bm25] [--dry-run]`. `--dry-run` chỉ in prompt và danh sách điều đã lấy, không gọi LLM (để chạy được khi chưa có API key).
-2. **Viết `src/generation/citation_check.py`**: tách các trích dẫn `[Điều X, Khoản Y, Tên văn bản]` trong câu trả lời và kiểm tra từng cái có nằm trong các điều đã đưa vào ngữ cảnh không; trả về danh sách trích dẫn không khớp. Gọi hàm này cuối `answer()` và thêm trường `"invalid_citations"`.
-3. **Thêm `tests/test_generation.py`** (pytest, không gọi LLM): test `build_context` với DataFrame giả 2 điều × 2 khoản, và test `citation_check` với một câu trả lời có 1 trích dẫn đúng, 1 trích dẫn sai.
-4. Sau đó (cần GPU, làm khi có Colab): chạy `notebooks/colab_embed.ipynb`, đưa `indexes/embeddings.npy`, `indexes/faiss.index`, `reports/` về repo, cập nhật `reports/retrieval.md` với 4 dòng bm25/dense/hybrid/hybrid_rerank và chọn phương pháp mặc định cho `answer()`.
+1. **Chạy thử với dữ liệu thật** (máy có đủ thư viện trong `requirements.txt`): `python -m src.data.build`, `python -m src.retrieval.build_bm25`, rồi `python -m src.generation.answer "Người lao động nghỉ việc không báo trước có được trả lương không?" --dry-run`. Xem 5 điều lấy ra có hợp lý không; nếu prompt quá dài thì giảm `generation.max_chars_per_article` hoặc tắt `expand_articles`. Kiểm tra `law_title` thật có khớp được với cách LLM ghi tên văn bản không (hàm `_law_matches` trong `citation_check.py`).
+2. **Viết `src/eval/answer_eval.py`** (không cần GPU): lấy N câu (mặc định 50) trong tập test, chạy `answer()`, ghi tỉ lệ câu có `invalid_citations` rỗng, tỉ lệ câu trích được ít nhất một điều gold, và điểm LLM-judge theo `prompts/judge.txt` (`json_mode=True`) vào `reports/answer_eval.md`. Có `--dry-run` chỉ tính phần retrieval/ngữ cảnh, không gọi LLM. Thêm test cho phần tính điểm (không gọi LLM).
+3. **Giao diện `app.py` bằng Streamlit**: ô nhập câu hỏi, hiện câu trả lời, danh sách điều luật trong ngữ cảnh, và cảnh báo nếu có trích dẫn không khớp.
+4. Khi có Colab (cần GPU): chạy `notebooks/colab_embed.ipynb`, đưa `reports/` về repo, cập nhật `reports/retrieval.md` với 4 dòng bm25/dense/hybrid/hybrid_rerank và đổi `generation.method` sang phương pháp tốt nhất.
 
 ## Đích đến của bước kế tiếp
 
-- File mới: `src/generation/answer.py`, `src/generation/citation_check.py`, `tests/test_generation.py`.
-- `python -m src.generation.answer "Người lao động nghỉ việc không báo trước có được trả lương không?" --dry-run` chạy được và in ra prompt có `<ngu_canh>` chứa tối đa 5 điều luật (khi đã có `data/processed/chunks.parquet` và `indexes/bm25.pkl`).
-- `python -m pytest tests/test_generation.py` pass toàn bộ.
-- Khi có `.env` hợp lệ: chạy không có `--dry-run` trả về câu trả lời đúng định dạng của `prompts/answer.txt` và `invalid_citations` rỗng.
+- Lệnh `--dry-run` ở bước 1 chạy được trên dữ liệu thật và in `<ngu_canh>` có tối đa 5 điều luật.
+- File mới `src/eval/answer_eval.py` và test của nó; `python -m pytest tests` pass toàn bộ.
+- Khi có `.env` hợp lệ: `reports/answer_eval.md` có số liệu cho 50 câu test.
 
 ## Quy trình cuối mỗi session
 
-1. Push code lên nhánh của mình (`kiet` hoặc `khoa`), kiểm tra không có conflict.
+1. Push code thẳng lên `main` (Kiệt yêu cầu ngày 16/12/2026), kiểm tra không có conflict. Không force-push, không động vào nhánh `khoa`.
 2. Cập nhật `handoff.md` (ghi đè "Trạng thái hiện tại", "File đã chỉnh sửa trong session này", "Bước tiếp theo", "Đích đến của bước kế tiếp").
 3. Thêm một mục mới vào cuối `nhat-ki.md`.
 4. Khi người dùng nói "kết thúc session", làm bước 2 và 3 lần cuối rồi mới kết thúc.
