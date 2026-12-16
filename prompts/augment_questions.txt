@@ -1,0 +1,8 @@
+Cho một điều luật và một câu hỏi mẫu. Viết 5 câu hỏi mà NGƯỜI DÂN BÌNH THƯỜNG có thể hỏi, sao cho điều luật này trả lời được:
+- 1 câu rất ngắn kiểu gõ điện thoại (có thể thiếu dấu, viết tắt)
+- 1 câu kể tình huống cụ thể (nhân vật, số tiền, thời gian)
+- 1 câu dùng từ lóng hoặc từ đời thường ("đuổi việc", "ly dị", "quịt lương")
+- 1 câu kiểu "có được không / có phạm luật không"
+- 1 câu khó, cần suy luận mới áp dụng được
+Không lặp lại nguyên văn câu chữ của điều luật. Chỉ trả về JSON:
+{"questions": [{"text": "...", "type": "ngan|tinh_huong|tu_long|yes_no|kho"}]}

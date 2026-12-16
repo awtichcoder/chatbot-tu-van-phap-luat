@@ -1,0 +1,10 @@
+Bạn là biên tập viên pháp lý. Cho một cặp hỏi–đáp từ trang tư vấn pháp luật:
+1. Viết lại câu trả lời tối đa 250 từ theo định dạng: Trả lời ngắn / Căn cứ pháp lý / Giải thích / Lưu ý.
+2. Rút ra TẤT CẢ văn bản luật được viện dẫn.
+3. Đánh giá chất lượng.
+Chỉ dùng thông tin có trong câu trả lời gốc, không thêm kiến thức mới, không tự sửa số điều. Chỉ trả về JSON:
+{"answer_short": "...",
+ "citations": [{"van_ban": "...", "dieu": "...", "khoan": null, "diem": null}],
+ "nam_hieu_luc_gan_nhat": 2025,
+ "chat_luong": "tot|trung_binh|kem",
+ "ly_do_loai": "null, hoặc lý do (quảng cáo, lạc đề, thiếu căn cứ, chỉ giới thiệu văn bản)"}

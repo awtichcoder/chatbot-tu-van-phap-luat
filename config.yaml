@@ -1,0 +1,228 @@
+# Cấu hình chung cho chatbot pháp luật RAG.
+# Đường dẫn tương đối được tính từ thư mục gốc project (nơi chứa file này).
+
+paths:
+  prompts_dir: prompts
+  cache_dir: data/cache
+  processed_dir: data/processed
+  indexes_dir: indexes
+  reports_dir: reports
+  logs_dir: logs
+  usage_log: logs/usage.csv
+  env_file: .env
+
+llm:
+  # Nhà cung cấp: "openai_compatible" (OpenAI chính thức hoặc API tương thích) | "ollama" (chạy local)
+  provider: openai_compatible
+  timeout_s: 180
+  max_retries: 5          # số lần thử tối đa (gồm lần đầu), áp dụng cho 429/5xx/timeout
+  backoff_base_s: 2.0     # chờ = base * 2^lần_thử (+ jitter), tối đa backoff_max_s
+  backoff_max_s: 60.0
+  cache_enabled: true     # cache theo hash(provider + model + prompt + input + effort + json_mode)
+
+  openai_compatible:
+    # "responses" hoặc "chat" — scripts/test_api.py tự đặt theo chế độ chạy được.
+    api_mode: responses
+    # Tên biến môi trường (giá trị đặt trong .env, không ghi vào đây).
+    api_key_env: OPENAI_API_KEY
+    base_url_env: OPENAI_BASE_URL   # trống -> https://api.openai.com/v1
+    model_env: OPENAI_MODEL
+    default_model: gpt-6.1-sol      # dùng khi OPENAI_MODEL trống
+    # Chế độ chat: có gửi reasoning_effort không (tự bỏ nếu API báo lỗi tham số).
+    chat_send_reasoning_effort: true
+    pricing:                # USD cho mỗi 1M token (ước tính)
+      input_per_1m: 2.0
+      output_per_1m: 10.0
+
+  ollama:
+    host: http://localhost:11434
+    model: qwen2.5:7b-instruct      # đổi theo model đã `ollama pull`
+    temperature: 0.2
+    num_ctx: 8192                   # cửa sổ ngữ cảnh (prompt answer.txt + ngữ cảnh điều luật khá dài)
+    keep_alive: 5m
+    # effort (low/medium/high) không có tác dụng với đa số model Ollama; với model hỗ trợ "think"
+    # đặt think_on_effort: [medium, high] để bật suy luận ở các mức đó.
+    think_on_effort: []
+    pricing:
+      input_per_1m: 0.0
+      output_per_1m: 0.0
+
+test_api:
+  effort: low
+
+data:
+  laws_dataset: undertheseanlp/UTS_VLC
+  laws_split: "2026"
+  qa_dataset: tmquan/thuvienphapluat-vn-hdpl
+  qa_config: documents
+  qa_split: train
+  qa_columns: [id, url, question, answer, citations, area, category, published_date,
+               num_citations, content_flag_summary, answer_chars]
+  hf_cache_dir: null          # null = cache mặc định của Hugging Face
+  # Văn bản thay thế/bổ sung từ nguồn khác (thay content của law_id trong kho chính).
+  # Chỉ dùng nếu đạt kiểm tra (đếm bằng chính bộ tách chunk): có số hiệu trong nội dung, đủ Điều 1..N
+  # liên tục, đủ số chương, Điều 1 có tiêu đề như expect_dieu1. Không đạt -> dừng build.
+  # Thứ tự nguồn đã thử: UTS_VLC 2021 -> 2023 -> tmquan/thuvienphapluat-vn-vbpl.
+  supplements:
+    - law_id: "45/2019/QH14"          # bản trong split 2026 là kế hoạch 292/KH-UBND tỉnh Lào Cai
+      dataset: undertheseanlp/UTS_VLC
+      split: "2021"
+      source_id: bo-luat-lao-dong
+      title: Bộ luật Lao động
+      type: code
+      expect_articles: 220
+      expect_chapters: 17
+      expect_dieu1: Phạm vi điều chỉnh
+    # 5 văn bản dưới đây: bản trong split 2026 là nguyên văn Luật Dân số 113/2025/QH15.
+    - law_id: "38/2019/QH14"
+      dataset: undertheseanlp/UTS_VLC
+      split: "2021"
+      source_id: luat-quan-ly-thue
+      title: Luật Quản lý thuế
+      type: law
+      expect_articles: 152
+      expect_chapters: 17
+      expect_dieu1: Phạm vi điều chỉnh
+    - law_id: "54/2019/QH14"
+      dataset: undertheseanlp/UTS_VLC
+      split: "2021"
+      source_id: luat-chung-khoan
+      title: Luật Chứng khoán
+      type: law
+      expect_articles: 135
+      expect_chapters: 10
+      expect_dieu1: Phạm vi điều chỉnh
+    - law_id: "64/2006/QH11"
+      dataset: undertheseanlp/UTS_VLC
+      split: "2021"
+      source_id: luat-phong-chong-nhiem-virus-gay-ra-hoi-chung-suy-giam-mien-dich-mac-phai-o-nguoi-hiv-aids
+      title: Luật Phòng, chống HIV/AIDS
+      type: law
+      expect_articles: 50
+      expect_chapters: 6
+      expect_dieu1: Phạm vi điều chỉnh
+    - law_id: "46/2019/QH14"
+      dataset: undertheseanlp/UTS_VLC
+      split: "2023"
+      source_id: Luat-Thu-vien-2019-398157
+      title: Luật Thư viện
+      type: law
+      expect_articles: 52
+      expect_chapters: 6
+      expect_dieu1: Phạm vi điều chỉnh
+    - law_id: "20/2017/QH14"          # bản nguồn có lỗi chính tả "Điền 25." -> chunking sửa thành "Điều 25."
+      dataset: undertheseanlp/UTS_VLC
+      split: "2023"
+      source_id: Luat-Quan-ly-no-cong-337165
+      title: Luật Quản lý nợ công
+      type: law
+      expect_articles: 63
+      expect_chapters: 10
+      expect_dieu1: Phạm vi điều chỉnh
+    # Luật Dân số không có bản riêng trong kho 2026; giữ DUY NHẤT 1 bản (lấy từ bản bị gán nhầm id
+    # 64/2006/QH11 trong split 2026) với đúng số hiệu. 8 chương khớp metadata của vbpl (id 443680).
+    - law_id: "113/2025/QH15"
+      dataset: undertheseanlp/UTS_VLC
+      split: "2026"
+      source_id: "64/2006/QH11"
+      title: Luật Dân số
+      type: law
+      expect_articles: 30
+      expect_chapters: 8
+      expect_dieu1: Phạm vi điều chỉnh
+  # Tiêu đề sai trong dataset (số hiệu khớp nội dung). Tiêu đề mới phải là phần đầu tên luật trong câu
+  # "Quốc hội ban hành ..." của chính văn bản — build kiểm tra lại, không khớp thì dừng.
+  title_overrides:
+    "35/2018/QH14": "Luật sửa đổi, bổ sung một số điều có liên quan đến quy hoạch của Luật Giao thông đường bộ"   # cũ: Luật Đơn vị hành chính - kinh tế đặc biệt
+    "52/2024/QH15": "Luật sửa đổi, bổ sung một số điều của Luật Sĩ quan Quân đội nhân dân Việt Nam"   # cũ: Luật Nhà ở xã hội
+    "57/2024/QH15": "Luật sửa đổi, bổ sung một số điều của Luật Quy hoạch"   # cũ: Luật Thuế thu nhập doanh nghiệp (sửa đổi)
+    "64/2025/QH15": "Luật Ban hành văn bản quy phạm pháp luật"   # cũ: Luật Hàng hải (sửa đổi)
+    "66/2025/QH15": "Luật Thuế tiêu thụ đặc biệt"   # cũ: Luật Kiểm toán nhà nước (sửa đổi)
+    "72/2025/QH15": "Luật Tổ chức chính quyền địa phương"   # cũ: Luật Lưu trữ (sửa đổi)
+    "83/2025/QH15": "Luật sửa đổi, bổ sung một số điều của Luật Bầu cử đại biểu Quốc hội và đại biểu Hội đồng nhân dân"   # cũ: Luật Người cao tuổi (sửa đổi)
+    "73/2025/QH15": "Luật Nhà giáo"   # cũ: Luật Nhập cảnh, xuất cảnh, quá cảnh của người nước ngoài (sửa đổi)
+    "85/2025/QH15": "Luật sửa đổi, bổ sung một số điều của Bộ luật Tố tụng dân sự"   # cũ: Luật Phòng, chống bạo lực gia đình (sửa đổi)
+    "68/2025/QH15": "Luật Quản lý và đầu tư vốn nhà nước tại doanh nghiệp"   # cũ: Luật Thể dục, thể thao (sửa đổi)
+    "67/2025/QH15": "Luật Thuế thu nhập doanh nghiệp"   # cũ: Luật Thống kê (sửa đổi)
+    "81/2025/QH15": "Luật sửa đổi, bổ sung một số điều của Luật Tổ chức Tòa án nhân dân"   # cũ: Luật Trẻ em (sửa đổi)
+    "76/2025/QH15": "Luật sửa đổi, bổ sung một số điều của Luật Doanh nghiệp"   # cũ: Luật Trợ giúp pháp lý (sửa đổi)
+  # Văn bản không khớp và chưa tìm được bản đúng -> loại tạm khỏi kho (xem reports/data_stats.md).
+  exclude_law_ids:
+    - "67/2020/QH14"   # tiêu đề "Luật Thừa phát lại"; nội dung là Luật Dân số; không có trong UTS 2021/2023, vbpl
+    - "21/2023/QH15"   # tiêu đề "Luật Phòng bệnh"; nội dung là Luật Dân số; vbpl: số hiệu này là Luật CAND (sửa đổi) 2023
+  seed: 42
+  test_article_frac: 0.12     # tỷ lệ điều luật dành riêng cho test (không xuất hiện trong train)
+  min_question_chars: 15
+  # Ngày hiệu lực: lấy từ header / câu "Luật này có hiệu lực thi hành từ ngày ..." trong văn bản;
+  # không tìm thấy thì dùng 01/01 của (năm ban hành + lag). Câu hỏi đăng trước ngày hiệu lực
+  # không được ghép với văn bản đó.
+  law_effective_lag_years: 1
+  # Ghi đè ngày hiệu lực (văn bản bị hoãn hiệu lực so với ngày ghi trong văn bản).
+  # NQ 144/2016/QH13 lùi hiệu lực các luật dưới đây tới 01/01/2018.
+  effective_date_overrides:
+    100/2015/QH13: "2018-01-01"   # Bộ luật Hình sự 2015
+    101/2015/QH13: "2018-01-01"   # Bộ luật Tố tụng hình sự 2015
+    99/2015/QH13: "2018-01-01"    # Luật Tổ chức cơ quan điều tra hình sự
+    94/2015/QH13: "2018-01-01"    # Luật Thi hành tạm giữ, tạm giam
+  # Đoạn intro của Điều (trước Khoản 1) ngắn hơn ngưỡng này thì ghép vào từng khoản, dài hơn thì tách chunk riêng.
+  max_intro_chars: 400
+  # Tên file đầu ra trong paths.processed_dir / paths.reports_dir (chunks cũng được retrieval dùng)
+  outputs:
+    laws: laws.parquet
+    chunks: chunks.parquet
+    qa: qa.parquet
+    eval_pairs: eval_pairs.parquet
+    stats_report: data_stats.md
+  # Viết tắt thường gặp trong tên luật (áp dụng theo từ, sau khi viết thường).
+  name_aliases:
+    bhxh: bảo hiểm xã hội
+    bhyt: bảo hiểm y tế
+    bhtn: bảo hiểm thất nghiệp
+    tncn: thu nhập cá nhân
+    tndn: thu nhập doanh nghiệp
+    gtgt: giá trị gia tăng
+    ttđb: tiêu thụ đặc biệt
+    hngđ: hôn nhân và gia đình
+    xlvphc: xử lý vi phạm hành chính
+    blds: dân sự
+    blhs: hình sự
+    blld: lao động
+    bllđ: lao động
+
+retrieval:
+  text_field: embed_text        # cột của chunks.parquet dùng để index (tiêu đề luật + điều + nội dung khoản)
+  top_k_chunks: 100             # số chunk lấy ra mỗi phương pháp trước khi gộp về cấp điều
+  n_jobs: -1                    # số tiến trình tách từ khi build BM25 (-1 = số CPU)
+  bm25:
+    k1: 1.5
+    b: 0.75
+    index_file: bm25.pkl        # trong paths.indexes_dir
+    remove_punct: true
+  dense:
+    model: BAAI/bge-m3
+    max_seq_length: 512
+    batch_size: 128
+    fp16: true
+    query_prefix: ""            # bge-m3 không cần instruction cho truy vấn
+    embeddings_file: embeddings.npy
+    faiss_file: faiss.index
+  hybrid:
+    rrf_k: 60                   # Reciprocal Rank Fusion: score = sum 1 / (rrf_k + rank)
+    candidates: 100             # số chunk mỗi nguồn đưa vào RRF
+  rerank:
+    model: BAAI/bge-reranker-v2-m3
+    top_n: 50                   # rerank top-50 chunk của hybrid
+    batch_size: 32
+    max_length: 512
+    fp16: true
+  query_rewrite:
+    enabled: false              # viết lại truy vấn bằng LLM (prompts/rewrite_query.txt) — đang TẮT
+    prompt_file: rewrite_query.txt
+    effort: low
+
+eval:
+  split: test
+  ks: [1, 5, 10]
+  max_questions: null           # null = toàn bộ tập test
+  report_file: retrieval.md     # trong paths.reports_dir
+  runs_dir: runs                # trong paths.reports_dir: kết quả xếp hạng từng câu hỏi (parquet)

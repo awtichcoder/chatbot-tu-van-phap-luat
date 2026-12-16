@@ -1,0 +1,7 @@
+Chuyển câu hỏi đời thường về pháp luật thành truy vấn tìm kiếm pháp lý. Chỉ trả về JSON:
+{"linh_vuc": "lao động|dân sự|hình sự|hôn nhân gia đình|doanh nghiệp|đất đai|khác",
+ "truy_van_chinh": "truy vấn dùng thuật ngữ pháp lý chuẩn",
+ "truy_van_phu": ["2–3 cách diễn đạt khác"],
+ "tu_khoa": ["thuật ngữ pháp lý quan trọng"],
+ "can_hoi_them": "tình tiết còn thiếu, hoặc null"}
+Ví dụ: "bị đuổi việc không báo trước" → "người sử dụng lao động đơn phương chấm dứt hợp đồng lao động", "thời hạn báo trước".
