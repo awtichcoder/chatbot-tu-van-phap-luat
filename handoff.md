@@ -18,7 +18,7 @@
 
 | Đường dẫn | Vai trò |
 |---|---|
-| `config.yaml` | Cấu hình chung: đường dẫn, nhà cung cấp LLM, nguồn dữ liệu, văn bản bổ sung/sửa tiêu đề/loại, tham số retrieval và eval |
+| `config.yaml` | Cấu hình chung: đường dẫn, nhà cung cấp LLM, nguồn dữ liệu, văn bản bổ sung/sửa tiêu đề/loại, tham số retrieval, eval và generation |
 | `requirements.txt` | Thư viện Python cần cài |
 | `.env.example` | Mẫu biến môi trường cho LLM (`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`); file `.env` thật không commit |
 | `src/config.py` | Đọc `config.yaml`, `load_config()`, `resolve_path()` |
@@ -37,6 +37,9 @@
 | `src/eval/compare_runs.py` | So sánh hai lần chạy trước/sau, ghi `reports/retrieval_before_after.md` |
 | `src/llm/client.py` | `call_llm(prompt_file, user_input, effort, json_mode)`: gọi LLM có cache, retry, ghi log chi phí |
 | `src/llm/providers.py` | Nhà cung cấp LLM: OpenAI-compatible (responses/chat) và Ollama |
+| `src/generation/answer.py` | Sinh câu trả lời: ngữ cảnh cấp điều, gọi LLM, CLI `python -m src.generation.answer "câu hỏi" [--dry-run]` |
+| `src/generation/citation_check.py` | Tách trích dẫn `[Điều X, Khoản Y, Tên văn bản]` và báo trích dẫn không khớp ngữ cảnh |
+| `tests/test_generation.py` | Test phần sinh câu trả lời (`python -m pytest tests`), không gọi LLM |
 | `scripts/test_api.py` | Kiểm tra kết nối LLM và tự đặt `api_mode` |
 | `notebooks/colab_embed.ipynb` | Chạy dense, hybrid, rerank và đánh giá trên GPU Colab |
 | `prompts/answer.txt` | Prompt trả lời có trích dẫn [Điều X, Khoản Y, Tên văn bản] |
