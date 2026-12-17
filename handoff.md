@@ -6,13 +6,14 @@
 ## Trạng thái hiện tại
 
 - **Nhánh đang làm:** `main`. Từ 16/12/2026 Kiệt yêu cầu làm và push thẳng lên `main` (không qua nhánh `kiet` nữa). Nhánh của Khoa (`khoa`) chưa có trên remote.
-- **Commit code mới nhất trên `main`:** `bc04173` (17/12/2026) – "app.py: thêm chọn phương pháp truy xuất...". Các commit sau đó chỉ cập nhật `handoff.md` và `nhat-ki.md`.
+- **Commit code mới nhất trên `main`:** `a470a5c` (17/12/2026) – "Chấm câu trả lời bằng model mở trên Colab: provider hf_local, notebook colab_llm_eval...". Commit sau đó chỉ cập nhật `handoff.md` và `nhat-ki.md`.
 - **Tiến độ theo giai đoạn:**
   - Giai đoạn 1 (dữ liệu): XONG. Kho luật `undertheseanlp/UTS_VLC` split 2026, 305 văn bản dùng được, 19.880 điều, 71.276 chunk. Xem `reports/data_stats.md`.
   - Giai đoạn 2–3 (retrieval): BM25 đã đánh giá trên máy local (1.633 câu test: Recall@5 = 0.284, Recall@10 = 0.360, MRR@10 = 0.267). Dense (bge-m3 + FAISS), hybrid (RRF) và rerank đã có code nhưng CHƯA có số liệu, cần chạy `notebooks/colab_embed.ipynb` trên GPU Colab.
   - Sinh câu trả lời: ĐÃ CÓ CODE (`src/generation/answer.py`, `src/generation/citation_check.py`). ĐÃ chạy `--dry-run` trên dữ liệu thật (ngữ cảnh đúng Bộ luật Lao động cho câu hỏi mẫu). CHƯA gọi được LLM thật: máy Kiệt đã có `.env` (cùng endpoint với ViSign) nhưng endpoint từ chối mọi lượt gọi (xem dưới). Tên văn bản thật đã kiểm tra: 305/305 văn bản khớp trích dẫn theo 4 cách ghi (tên, tên + năm, tên + số hiệu, chữ thường).
   - Đánh giá câu trả lời: ĐÃ chạy dry-run trên TẬP TEST THẬT (`reports/answer_eval.md`, 1.633 câu, BM25): 37,1% câu có ít nhất 1 điều gold trong ngữ cảnh, 28,4% điều gold nằm trong ngữ cảnh, trùng Hit@5 = 0.371 và Recall@5 = 0.284 trong `reports/retrieval.md`. Phần chấm câu trả lời và LLM-judge CHƯA có số vì chưa có khoá LLM. Kết quả mẫu vẫn ở `reports/sample/`.
-  - Test: `python -m pytest tests` pass 41/41 (máy cloud đã cài `requirements.txt`, trừ `sentence-transformers` và `faiss-cpu`, Kiệt đồng ý ngày 17/12/2026).
+  - Chấm bằng model mở trên Colab: ĐÃ CÓ CODE, CHƯA CHẠY TRÊN COLAB. Provider `hf_local` (transformers, 4-bit NF4 khi có GPU, mặc định `Qwen/Qwen2.5-7B-Instruct`, sinh greedy) và `notebooks/colab_llm_eval.ipynb` (Run all trên T4: clone `main`, cài thư viện, build dữ liệu + BM25, nạp model, thử 1 câu, chấm 50 câu đầu tập test bằng chính model đó làm cả judge, lưu tiến độ lên Drive, tải zip kết quả). Link mở thẳng: https://colab.research.google.com/github/awtichcoder/chatbot-tu-van-phap-luat/blob/main/notebooks/colab_llm_eval.ipynb. Đã chạy thử đường code trên CPU máy cloud với `Qwen/Qwen2.5-0.5B-Instruct` trên DỮ LIỆU MẪU (retriever giả): sinh câu trả lời, chấm judge, ghi tiến độ, dừng giữa chừng rồi chạy tiếp bỏ qua đúng câu đã xong. Model 0.5B không theo được định dạng trích dẫn và trả JSON judge rỗng, nên số của nó không có ý nghĩa; phần GPU (4-bit, 7B) chưa chạy được ở đây.
+  - Test: 56 test. Máy cloud phiên 17/12/2026 08:20 là máy mới, chưa cài `requirements.txt` (cài cần Kiệt đồng ý lại): `python -m pytest tests` 44 pass, 6 bỏ qua (các test cần `underthesea`, `pyarrow`, `httpx`/`openai`/`python-dotenv`). Chạy thêm với module giả thay `httpx`/`openai`/`dotenv` (không commit): 7 test `hf_local` pass; 1 test `test_ui_logic` hỏng chỉ vì `load_dotenv` giả không đọc `.env`. Trên máy đủ thư viện cần thấy 56/56.
   - Giao diện: XONG ở chế độ ngữ cảnh. `app.py` (Streamlit) + logic `src/ui/logic.py` có test. Tự chọn dữ liệu thật khi đã build `data/processed/chunks.parquet` và `indexes/bm25.pkl`, chưa có thì dùng DỮ LIỆU MẪU; chưa có khoá LLM thì chỉ hiện ngữ cảnh như `--dry-run`. Đã chạy thử trên máy cloud: `streamlit run app.py --server.headless true` mở được (health `ok`), hỏi trên cả dữ liệu mẫu và dữ liệu thật ra 5 điều luật, không lỗi; nút câu hỏi mẫu điền đúng câu hỏi. Thanh bên có ô chọn phương pháp truy xuất (bm25/dense/hybrid/hybrid_rerank): hiện chỉ BM25 dùng được, ba phương pháp còn lại ghi "(chưa dùng được)" kèm lý do (chưa cài `sentence-transformers`, `faiss-cpu`, chưa có `indexes/faiss.index`; dữ liệu mẫu chỉ có BM25) và app quay về BM25. CHƯA thử phần gọi LLM thật (chưa có `.env`).
 - **Máy Kiệt (17/12/2026 08:00):** repo ở `C:\CNPM\AI-PhapLuat`, `.venv` Python 3.12.10 đã cài `requirements.txt` (trừ `sentence-transformers`, `faiss-cpu`), đã build `data/processed/` và `indexes/bm25.pkl` (số liệu trùng `reports/data_stats.md`). `python scripts/test_api.py` THẤT BẠI cả 4 lượt, không tốn token: chế độ `responses` bị `403` (endpoint trung gian báo chỉ cho phiên bản mới nhất của client lập trình chính thức gọi model OpenAI), chế độ `chat` bị `400` (endpoint đã tắt `/v1/chat/completions`, chỉ nhận `/v1/responses`). `config.yaml` giữ `api_mode: responses`. Chưa chạy `answer_eval` bằng LLM thật.
 - **Máy cloud:** từ 17/12/2026 đã tải được dữ liệu từ Hugging Face (Kiệt đã mở các tên miền huggingface.co, hf.co và các tên miền tải file của HF trong cài đặt mạng). Mỗi phiên mới trên máy cloud vẫn phải chạy lại `python -m src.data.build` (khoảng 1–2 phút) và `python -m src.retrieval.build_bm25` (khoảng 1 phút) vì `data/processed/` và `indexes/` không commit. Chưa có `.env` nên chưa gọi được LLM.
@@ -37,10 +38,10 @@
 | `src/retrieval/rewrite.py` | Viết lại truy vấn bằng LLM (đang TẮT trong config) |
 | `src/retrieval/pipeline.py` | Lớp `Retriever` dùng chung: `search_many()` cho bm25/dense/hybrid/hybrid_rerank, `search()` trả DataFrame chunk kèm điểm cho phần sinh câu trả lời |
 | `src/eval/retrieval_eval.py` | Giai đoạn 3: đánh giá ở cấp điều luật, ghi `reports/retrieval.md` và `reports/runs/` (`python -m src.eval.retrieval_eval --methods bm25`) |
-| `src/eval/answer_eval.py` | Đánh giá câu trả lời: ngữ cảnh, trích dẫn, LLM-judge; `--dry-run`, `--no-judge`, `--sample` (DỮ LIỆU MẪU); ghi `reports/answer_eval.md` |
+| `src/eval/answer_eval.py` | Đánh giá câu trả lời: ngữ cảnh, trích dẫn, LLM-judge; `--dry-run`, `--no-judge`, `--sample` (DỮ LIỆU MẪU), `--provider`, `--progress` (ghi từng câu ra JSONL, chạy lại thì chạy tiếp), `--out-dir`; ghi `reports/answer_eval.md` |
 | `src/eval/compare_runs.py` | So sánh hai lần chạy trước/sau, ghi `reports/retrieval_before_after.md` |
-| `src/llm/client.py` | `call_llm(prompt_file, user_input, effort, json_mode)`: gọi LLM có cache, retry, ghi log chi phí |
-| `src/llm/providers.py` | Nhà cung cấp LLM: OpenAI-compatible (responses/chat) và Ollama |
+| `src/llm/client.py` | `call_llm(prompt_file, user_input, effort, json_mode)`: gọi LLM có cache, retry, ghi log chi phí; biến môi trường `LLM_PROVIDER` chọn provider không cần sửa config |
+| `src/llm/providers.py` | Nhà cung cấp LLM: OpenAI-compatible (responses/chat), Ollama và `hf_local` (model mở chạy trong tiến trình bằng transformers, 4-bit trên GPU) |
 | `src/generation/answer.py` | Sinh câu trả lời: ngữ cảnh cấp điều, gọi LLM, CLI `python -m src.generation.answer "câu hỏi" [--dry-run]` |
 | `src/generation/citation_check.py` | Tách trích dẫn `[Điều X, Khoản Y, Tên văn bản]` và báo trích dẫn không khớp ngữ cảnh |
 | `app.py` | Giao diện Streamlit: `streamlit run app.py` (thêm `-- --sample` để luôn dùng dữ liệu mẫu, `-- --dry-run` để không gọi LLM, `-- --method hybrid` để chọn sẵn phương pháp truy xuất) |
@@ -52,6 +53,8 @@
 | `tests/test_generation.py` | Test phần sinh câu trả lời (`python -m pytest tests`), không gọi LLM |
 | `scripts/test_api.py` | Kiểm tra kết nối LLM và tự đặt `api_mode` |
 | `notebooks/colab_embed.ipynb` | Chạy dense, hybrid, rerank và đánh giá trên GPU Colab |
+| `notebooks/colab_llm_eval.ipynb` | Chấm 50 câu bằng model mở (mặc định Qwen2.5-7B-Instruct 4-bit) trên GPU T4 Colab, chạy tiếp được khi mất kết nối, kết quả là số THAM KHẢO |
+| `tests/test_hf_local.py` | Test provider `hf_local` với tokenizer/model giả (không cần GPU, torch) |
 | `prompts/answer.txt` | Prompt trả lời có trích dẫn [Điều X, Khoản Y, Tên văn bản] |
 | `prompts/rewrite_query.txt` | Prompt viết lại câu hỏi đời thường thành truy vấn pháp lý |
 | `prompts/judge.txt` | Prompt LLM chấm câu trả lời (bám nguồn, trích dẫn đúng, đúng trọng tâm...) |
@@ -68,19 +71,23 @@ Thư mục `data/processed/`, `indexes/`, `logs/`, `data/cache/` bị `.gitignor
 
 ## File đã chỉnh sửa trong session này
 
-- `handoff.md`, `nhat-ki.md`: ghi kết quả `scripts/test_api.py` trên máy Kiệt (endpoint từ chối). Không đổi code, không đổi `reports/answer_eval.md` (vẫn là bản dry-run).
+- `src/llm/providers.py`, `src/llm/client.py`, `config.yaml` (mục `llm.hf_local`): thêm provider `hf_local` và biến `LLM_PROVIDER`.
+- `src/eval/answer_eval.py`: `--progress`, `--provider`, `--out-dir`; báo cáo ghi LLM đã dùng và gắn nhãn THAM KHẢO khi dùng `hf_local`; bỏ đáp án tham chiếu rỗng (NaN) khỏi input của judge.
+- `notebooks/colab_llm_eval.ipynb` (mới), `tests/test_hf_local.py` (mới), `tests/test_answer_eval.py` (thêm 4 test chạy tiếp và báo cáo).
+- `handoff.md`, `nhat-ki.md`.
 
 ## Bước tiếp theo
 
 Làm theo thứ tự, trên `main`:
 
-1. **Khi có endpoint LLM nhận lượt gọi từ chương trình thường** (endpoint hiện tại chỉ nhận client lập trình chính thức: cần Kiệt hỏi nhà cung cấp hoặc đổi sang khoá/endpoint khác, sửa `.env`, không commit): `python scripts/test_api.py`, rồi `python -m src.eval.answer_eval` (50 câu, gọi LLM + judge), commit `reports/answer_eval.md` (sẽ ghi đè bản dry-run hiện tại; giữ số dry-run trong `nhat-ki.md`). Sau đó hỏi thử trên `app.py` với công tắc "Gọi LLM" bật, kiểm tra câu trả lời và cảnh báo trích dẫn hiện đúng.
-2. Khi có Colab (cần GPU): chạy `notebooks/colab_embed.ipynb`, đưa `reports/` và `indexes/faiss.index` về máy chạy app (cài thêm `sentence-transformers`, `faiss-cpu`; app tự mở khoá dense/hybrid/rerank khi có index), đưa `reports/` về repo, cập nhật `reports/retrieval.md` với 4 dòng bm25/dense/hybrid/hybrid_rerank và đổi `generation.method` sang phương pháp tốt nhất. BM25 chỉ đưa được điều đúng vào ngữ cảnh ở 37% câu, nên đây là chỗ cải thiện lớn nhất cho chất lượng câu trả lời (vd câu "mức phạt vượt đèn đỏ xe máy" BM25 lấy cả điều Bộ luật Hình sự không liên quan).
-3. Làm được ngay nếu chưa có khoá LLM lẫn Colab: README ngắn hướng dẫn cài và chạy (dữ liệu, BM25, app, đánh giá).
+1. **Kiệt chạy `notebooks/colab_llm_eval.ipynb` trên Colab:** mở https://colab.research.google.com/github/awtichcoder/chatbot-tu-van-phap-luat/blob/main/notebooks/colab_llm_eval.ipynb, Runtime → Change runtime type → T4 GPU, Runtime → Run all, cho phép Google Drive. Lần đầu khoảng 15–20 phút chuẩn bị rồi khoảng 50–70 phút cho 50 câu (ước tính, chưa đo). Mất kết nối thì Run all lại. Xong thì file zip tự tải về (bản sao trong `MyDrive/AI-PhapLuat-llm-eval/`). Đưa zip vào repo: giải nén vào `reports/local_llm/` (zip đã có thư mục `local_llm/qwen2.5-7b-instruct/`), commit, ghi số vào `nhat-ki.md` và ghi rõ là số THAM KHẢO của model 7B tự chấm. Không ghi đè `reports/answer_eval.md`. Nếu ô "Thử một câu hỏi" ra chữ lỗi (vd toàn dấu "!") hoặc hết VRAM: đổi `MODEL_ID` sang `Qwen/Qwen2.5-3B-Instruct` rồi Run all lại.
+2. **Khi có endpoint LLM nhận lượt gọi từ chương trình thường** (endpoint hiện tại chỉ nhận client lập trình chính thức: cần Kiệt hỏi nhà cung cấp hoặc đổi sang khoá/endpoint khác, sửa `.env`, không commit): `python scripts/test_api.py`, rồi `python -m src.eval.answer_eval` (50 câu, gọi LLM + judge), commit `reports/answer_eval.md` (sẽ ghi đè bản dry-run hiện tại; giữ số dry-run trong `nhat-ki.md`). Sau đó hỏi thử trên `app.py` với công tắc "Gọi LLM" bật.
+3. Khi có Colab (cần GPU): chạy `notebooks/colab_embed.ipynb`, đưa `reports/` và `indexes/faiss.index` về máy chạy app (cài thêm `sentence-transformers`, `faiss-cpu`; app tự mở khoá dense/hybrid/rerank khi có index), cập nhật `reports/retrieval.md` với 4 dòng bm25/dense/hybrid/hybrid_rerank và đổi `generation.method` sang phương pháp tốt nhất. Sau đó có thể chạy lại bước 1 với `METHOD = "hybrid"` (cần đưa `indexes/faiss.index` vào notebook, hiện notebook chỉ build BM25). BM25 chỉ đưa được điều đúng vào ngữ cảnh ở 37% câu, nên đây vẫn là chỗ cải thiện lớn nhất.
+4. Làm được ngay nếu chưa có Colab lẫn khoá LLM: README ngắn hướng dẫn cài và chạy (dữ liệu, BM25, app, đánh giá, hai notebook Colab).
 
 ## Đích đến của bước kế tiếp
 
-- Có `reports/answer_eval.md` với số chấm câu trả lời thật (LLM + judge) trên 50 câu test, và `app.py` trả lời được bằng LLM thật; `python -m pytest tests` vẫn pass 41/41.
+- Có `reports/local_llm/qwen2.5-7b-instruct/answer_eval.md` với số chấm 50 câu của model mở (tham khảo), và về sau `reports/answer_eval.md` với số của LLM thật; `python -m pytest tests` pass 56/56 trên máy đủ thư viện.
 
 ## Quy trình cuối mỗi session
 

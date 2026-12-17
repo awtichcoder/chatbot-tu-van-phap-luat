@@ -153,3 +153,24 @@ Mẫu:
   - Hai biến `OPENAI_ACTOR_AUTHORIZATION`, `OPENAI_TRANSPORT` trong `.env` không được code dùng; chưa rõ nhà cung cấp muốn dùng chúng thế nào, nên không thử.
 - Commit liên quan:
   - Commit cập nhật `handoff.md` và `nhat-ki.md` này (không có thay đổi code).
+
+## [17/12/2026 08:25 (UTC+7)] - Kiệt (Claude làm hộ) - main
+- Việc đã làm:
+  - Kiệt nhắn "Viết notebook đi": viết notebook Colab chấm câu trả lời bằng model mở thay cho endpoint LLM đang từ chối lượt gọi.
+  - Thêm provider `hf_local` (`src/llm/providers.py`): nạp model bằng transformers một lần, có GPU thì lượng tử hoá 4-bit NF4 (bitsandbytes, tính fp16), sinh greedy; `json_mode` thêm một câu nhắc chỉ trả JSON vào system prompt. Chọn bằng biến môi trường `LLM_PROVIDER=hf_local` (`src/llm/client.py`) hoặc `--provider hf_local`, đổi model bằng `HF_LOCAL_MODEL`.
+  - `answer_eval`: `--progress FILE` ghi từng câu ra JSONL ngay khi xong; chạy lại với cùng file thì lấy lại câu đã xong, chạy lại câu bị lỗi hoặc judge lỗi. Thêm `--out-dir`, báo cáo ghi LLM đã dùng.
+  - `notebooks/colab_llm_eval.ipynb`: Run all trên T4; lưu tiến độ, cache lượt gọi LLM, dữ liệu + BM25 đã build lên Drive (`MyDrive/AI-PhapLuat-llm-eval/`) để chạy tiếp khi mất kết nối; cuối notebook xuất CSV từng câu và zip kết quả tự tải về.
+  - Kiểm tra trên CPU máy cloud: notebook hợp lệ (nbformat), mọi ô code parse được; chạy `Qwen/Qwen2.5-0.5B-Instruct` thật qua `hf_local` trên DỮ LIỆU MẪU: lượt 1 chấm 2 câu (khoảng 16 giây mỗi câu trên CPU), lượt 2 với 3 câu bỏ qua 2 câu đã có và chỉ chạy câu 3.
+- Quyết định kỹ thuật và lý do:
+  - Chạy model trong tiến trình bằng transformers thay vì cài Ollama hay vLLM trên Colab: ít thứ phải cài, test được bằng model giả, và notebook gọi `answer_eval.main()` trong cùng tiến trình nên model chỉ nạp một lần kể cả khi chạy lại ô chấm.
+  - Qwen2.5-7B-Instruct bản gốc, lượng tử hoá lúc nạp (không dùng bản lượng tử hoá sẵn của bên thứ ba): khoảng 5,5–6 GB VRAM, vừa T4 15 GB; tải 15 GB lần đầu. T4 không chạy bf16 tốt nên tính bằng fp16.
+  - Cùng một model vừa trả lời vừa làm judge vì T4 không đủ chỗ cho hai model 7B; báo cáo gắn nhãn THAM KHẢO và ghi rõ judge tự chấm nên dễ chấm lỏng. Notebook ghi vào `reports/local_llm/<model>/` để không đè `reports/answer_eval.md`.
+  - Prompt dài quá `max_input_tokens` (12.000) thì báo lỗi câu đó thay vì cắt ngữ cảnh, để không âm thầm đổi cái đang được chấm.
+- Vấn đề gặp phải và cách xử lý:
+  - Khi viết test chạy tiếp: dòng tiến độ ghi dở (mất kết nối) không có xuống dòng nên dòng ghi sau dính vào và mất. Sửa: trước khi ghi, nếu file không kết thúc bằng xuống dòng thì thêm xuống dòng.
+  - Đáp án tham chiếu thiếu (NaN sau khi ghép `qa.parquet`) từng được đưa vào input judge thành chữ "nan"; nay bỏ qua.
+  - Máy cloud phiên này mới, chưa cài `requirements.txt`; không tự cài vì cần Kiệt đồng ý lại. Cài riêng `torch`, `transformers`, `accelerate` (không có trong `requirements.txt`) để chạy thử model nhỏ trên CPU. Test: 44 pass, 6 bỏ qua; các test `hf_local` pass khi chạy với module giả thay `httpx`/`openai`/`dotenv` (không commit).
+  - Chưa chạy được phần GPU nên thời gian 50–70 phút cho 50 câu là ước tính.
+- Commit liên quan:
+  - `a470a5c` – Chấm câu trả lời bằng model mở trên Colab: provider hf_local, notebook colab_llm_eval, chạy tiếp khi mất kết nối.
+  - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
