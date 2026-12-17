@@ -1,0 +1,162 @@
+"""Test phần logic của giao diện (src/ui/logic.py) trên DỮ LIỆU MẪU, không cần streamlit, không gọi LLM thật."""
+from __future__ import annotations
+
+import sys
+import types
+
+import pytest
+
+import src.eval.answer_eval as ae
+from src.ui import logic
+
+
+@pytest.fixture(scope="module")
+def chunks():
+    return ae.load_sample()[0]
+
+
+class FakeRetriever:
+    """Trả về các chunk của Bộ luật Lao động trong dữ liệu mẫu, đếm số lần tìm."""
+
+    def __init__(self, chunks):
+        self.chunks = chunks
+        self.calls = 0
+
+    def search(self, query, method="bm25", k=10):
+        self.calls += 1
+        rows = self.chunks[self.chunks["law_id"] == "45/2019/QH14"].head(k).copy()
+        rows["score"] = 1.0
+        return rows
+
+
+def _fake_llm(monkeypatch, text=None, exc=None):
+    calls = []
+
+    def call_llm(prompt_file, user_input, effort="low", json_mode=False, **kw):
+        calls.append(prompt_file)
+        if exc:
+            raise exc
+        return {"text": text, "usage": {"input_tokens": 10, "output_tokens": 5}, "model": "fake",
+                "cost_usd": 0.0, "cached": False}
+
+    mod = types.ModuleType("src.llm.client")
+    mod.call_llm = call_llm
+    mod.redact = lambda msg, name=None: msg.replace("sk-bimat", "***")
+    monkeypatch.setitem(sys.modules, "src.llm.client", mod)
+    return calls
+
+
+def test_parse_app_args():
+    assert logic.parse_app_args([]).sample is False
+    a = logic.parse_app_args(["--sample", "--dry-run", "--la"])
+    assert a.sample and a.dry_run
+
+
+def test_detect_mode(tmp_path):
+    c, b = tmp_path / "chunks.parquet", tmp_path / "bm25.pkl"
+    mode, note = logic.detect_mode(paths=(c, b))
+    assert mode == logic.SAMPLE and "chunks.parquet" in note and "bm25.pkl" in note
+    c.write_bytes(b"x")
+    mode, note = logic.detect_mode(paths=(c, b))
+    assert mode == logic.SAMPLE and "chunks.parquet" not in note
+    b.write_bytes(b"x")
+    assert logic.detect_mode(paths=(c, b))[0] == logic.REAL
+    assert logic.detect_mode(prefer_sample=True, paths=(c, b))[0] == logic.SAMPLE
+
+
+def test_real_data_paths_from_config():
+    c, b = logic.real_data_paths()
+    assert c.name == "chunks.parquet" and b.name == "bm25.pkl"
+
+
+def test_llm_status_without_key(tmp_path, monkeypatch):
+    monkeypatch.setattr(logic.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    ok, note = logic.llm_status(tmp_path / ".env")
+    assert not ok and "OPENAI_API_KEY" in note
+
+
+def test_llm_status_with_key_never_shows_key(tmp_path, monkeypatch):
+    monkeypatch.setattr(logic.importlib.util, "find_spec", lambda name: object())
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("OPENAI_API_KEY=sk-bimat\n", encoding="utf-8")
+    ok, note = logic.llm_status(env)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert ok and "sk-bimat" not in note
+
+
+def test_llm_status_without_library(monkeypatch):
+    monkeypatch.setattr(logic.importlib.util, "find_spec", lambda name: None)
+    ok, note = logic.llm_status()
+    assert not ok and "openai" in note
+
+
+def test_ask_dry_run_lists_articles(chunks, monkeypatch):
+    calls = _fake_llm(monkeypatch, text="x")
+    r = FakeRetriever(chunks)
+    res = logic.ask("  Nghỉ việc\n không báo trước? ", r, use_llm=False, method="bm25")
+    assert res.error is None and res.answer is None and res.dry_run
+    assert res.question == "Nghỉ việc không báo trước?"
+    assert [a["article_key"] for a in res.articles][:2] == ["45/2019/QH14#35", "45/2019/QH14#40"]
+    assert "<ngu_canh>" in res.user_input and calls == []
+
+
+def test_ask_with_llm_and_citation_warning(chunks, monkeypatch):
+    text = ("Phải bồi thường [Điều 40, Khoản 2, Bộ luật Lao động 2019] "
+            "và [Điều 99, Bộ luật Lao động 2019].")
+    calls = _fake_llm(monkeypatch, text=text)
+    r = FakeRetriever(chunks)
+    res = logic.ask("Nghỉ không báo trước?", r, use_llm=True, method="bm25")
+    assert calls == ["answer.txt"] and r.calls == 1  # chỉ tìm một lần
+    assert res.answer == text and not res.dry_run and res.usage["model"] == "fake"
+    warns = logic.citation_warnings(res)
+    assert len(warns) == 1 and warns[0].startswith("[Điều 99,") and "không có trong ngữ cảnh" in warns[0]
+
+
+def test_ask_llm_error_keeps_articles_and_hides_key(chunks, monkeypatch):
+    _fake_llm(monkeypatch, exc=RuntimeError("401 khoá sk-bimat sai"))
+    res = logic.ask("Nghỉ không báo trước?", FakeRetriever(chunks), use_llm=True, method="bm25")
+    assert res.answer is None and res.articles
+    assert "RuntimeError" in res.error and "sk-bimat" not in res.error
+
+
+def test_ask_rejects_empty_and_too_long(chunks):
+    r = FakeRetriever(chunks)
+    assert logic.ask("   ", r, use_llm=False).error == "Hãy nhập câu hỏi."
+    assert "dài quá" in logic.ask("a" * (logic.MAX_QUESTION_CHARS + 1), r, use_llm=False).error
+    assert r.calls == 0
+
+
+def test_ask_retrieval_error(chunks):
+    class Boom:
+        chunks = None
+
+        def search(self, *a, **k):
+            raise FileNotFoundError("bm25.pkl")
+
+    res = logic.ask("hỏi", Boom(), use_llm=False, method="bm25")
+    assert res.error.startswith("Lỗi khi tìm điều luật: FileNotFoundError") and not res.articles
+
+
+def test_article_label():
+    a = {"law_title": "Bộ luật Lao động", "law_id": "45/2019/QH14", "article_no": "35",
+         "article_title": "Quyền đơn phương chấm dứt hợp đồng lao động của người lao động"}
+    assert logic.article_label(a) == ("Bộ luật Lao động (45/2019/QH14) – Điều 35. "
+                                      "Quyền đơn phương chấm dứt hợp đồng lao động của người lao động")
+    assert logic.article_label({**a, "article_title": ""}).endswith("– Điều 35")
+
+
+def test_sample_questions():
+    qs = logic.sample_questions()
+    assert len(qs) == 8 and all(q.strip() for q in qs)
+
+
+def test_sample_mode_end_to_end():
+    pytest.importorskip("underthesea")
+    pytest.importorskip("rank_bm25")
+    r = logic.load_retriever(logic.SAMPLE)
+    res = logic.ask("Tôi nghỉ việc không báo trước thì có phải bồi thường cho công ty không?", r,
+                    use_llm=False)
+    assert res.error is None and res.articles
+    assert {"45/2019/QH14#35", "45/2019/QH14#40"} & {a["article_key"] for a in res.articles}
