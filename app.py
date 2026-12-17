@@ -4,6 +4,7 @@ Chạy:
     streamlit run app.py                      # dữ liệu thật nếu đã build, chưa có thì dùng dữ liệu mẫu
     streamlit run app.py -- --sample          # luôn dùng DỮ LIỆU MẪU (demo)
     streamlit run app.py -- --dry-run         # không gọi LLM, chỉ hiện ngữ cảnh
+    streamlit run app.py -- --method hybrid   # chọn sẵn phương pháp truy xuất (bm25|dense|hybrid|hybrid_rerank)
 
 Dữ liệu thật cần `python -m src.data.build` và `python -m src.retrieval.build_bm25` trước.
 Chưa có khoá LLM trong `.env` thì app chỉ hiện các điều luật tìm được (như --dry-run).
@@ -35,6 +36,17 @@ with st.sidebar:
     llm_ok, llm_note = logic.llm_status()
     use_llm = st.toggle("Gọi LLM để trả lời", value=llm_ok and not args.dry_run, disabled=not llm_ok,
                         help="Tắt thì chỉ hiện các điều luật tìm được (như --dry-run).")
+    options = logic.method_options(mode)
+    names = [o.method for o in options]
+    default = args.method or logic.resolve_method(None, options)[0]
+    picked = st.selectbox(
+        "Phương pháp truy xuất", names, index=names.index(default) if default in names else 0,
+        format_func=lambda m: next(o.label + ("" if o.available else " (chưa dùng được)")
+                                   for o in options if o.method == m),
+        help="Dense, hybrid và rerank cần indexes/faiss.index và thư viện sentence-transformers, faiss-cpu.")
+    method, method_note = logic.resolve_method(picked, options)
+    if method_note:
+        st.info(method_note)
     st.caption(mode_note)
     st.caption(llm_note)
     if mode == logic.SAMPLE:
@@ -61,7 +73,7 @@ if submitted:
         st.error(f"Không nạp được dữ liệu ({type(e).__name__}): {e}")
         st.stop()
     with st.spinner("Đang tìm điều luật" + (" và soạn câu trả lời..." if use_llm else "...")):
-        res = logic.ask(question, retriever, use_llm=use_llm)
+        res = logic.ask(question, retriever, use_llm=use_llm, method=method)
 
     if res.error and not res.articles:
         st.error(res.error)
@@ -84,6 +96,7 @@ if submitted:
         st.info("Chưa gọi LLM. Dưới đây là các điều luật sẽ được đưa vào ngữ cảnh.")
 
     st.subheader(f"Điều luật trong ngữ cảnh ({len(res.articles)})")
+    st.caption(f"Phương pháp truy xuất: {logic.METHOD_LABELS.get(res.method, res.method)}")
     if not res.articles:
         st.write("Không tìm thấy điều luật nào phù hợp.")
     for i, a in enumerate(res.articles, 1):

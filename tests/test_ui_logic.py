@@ -160,3 +160,60 @@ def test_sample_mode_end_to_end():
                     use_llm=False)
     assert res.error is None and res.articles
     assert {"45/2019/QH14#35", "45/2019/QH14#40"} & {a["article_key"] for a in res.articles}
+
+
+# ---------------------------------------------------------------- phương pháp truy xuất
+def _opts(**kw):
+    return {o.method: o for o in logic.method_options(**kw)}
+
+
+def test_method_options_sample_only_bm25(tmp_path):
+    f = tmp_path / "faiss.index"
+    f.write_bytes(b"x")
+    o = _opts(mode=logic.SAMPLE, faiss_path=f, missing_libs=[])
+    assert list(o) == ["bm25", "dense", "hybrid", "hybrid_rerank"]
+    assert o["bm25"].available and o["bm25"].reason == ""
+    assert not any(o[m].available for m in ("dense", "hybrid", "hybrid_rerank"))
+    assert o["dense"].reason == "Dữ liệu mẫu chỉ có BM25."
+
+
+def test_method_options_real_needs_index_and_libs(tmp_path):
+    f = tmp_path / "faiss.index"
+    o = _opts(mode=logic.REAL, faiss_path=f, missing_libs=["sentence_transformers", "faiss"])
+    r = o["hybrid"].reason
+    assert not o["hybrid"].available and "sentence-transformers, faiss-cpu" in r and "faiss.index" in r
+    o = _opts(mode=logic.REAL, faiss_path=f, missing_libs=[])
+    assert not o["dense"].available and "sentence-transformers" not in o["dense"].reason
+    f.write_bytes(b"x")
+    o = _opts(mode=logic.REAL, faiss_path=f, missing_libs=[])
+    assert all(x.available for x in o.values())
+
+
+def test_resolve_method(tmp_path):
+    f = tmp_path / "faiss.index"
+    none = logic.method_options(logic.REAL, f, missing_libs=[])
+    assert logic.resolve_method("bm25", none) == ("bm25", "")
+    m, note = logic.resolve_method("hybrid_rerank", none)
+    assert m == "bm25" and "chưa dùng được" in note and "faiss.index" in note
+    assert logic.resolve_method("khong-co", none)[0] == "bm25"
+    assert logic.resolve_method(None, none)[0] == "bm25"  # generation.method trong config là bm25
+    f.write_bytes(b"x")
+    all_ok = logic.method_options(logic.REAL, f, missing_libs=[])
+    assert logic.resolve_method("hybrid", all_ok) == ("hybrid", "")
+
+
+def test_parse_app_args_method():
+    assert logic.parse_app_args(["--method", "hybrid"]).method == "hybrid"
+    assert logic.parse_app_args([]).method is None
+
+
+def test_ask_passes_method_to_retriever(chunks):
+    seen = []
+
+    class R(FakeRetriever):
+        def search(self, query, method="bm25", k=10):
+            seen.append(method)
+            return super().search(query, method, k)
+
+    res = logic.ask("Nghỉ không báo trước?", R(chunks), use_llm=False, method="hybrid")
+    assert res.method == "hybrid" and seen == ["hybrid"]

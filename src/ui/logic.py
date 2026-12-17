@@ -4,6 +4,8 @@
 - llm_status(): có gọi được LLM không (đã có khoá trong .env hoặc biến môi trường). Không bao giờ đọc ra khoá.
 - load_retriever(): dựng Retriever cho dữ liệu thật, hoặc BM25 trong bộ nhớ trên dữ liệu mẫu.
 - ask(): truy xuất + (nếu có LLM) sinh câu trả lời; không có LLM thì chạy như --dry-run.
+- method_options(), resolve_method(): phương pháp truy xuất nào dùng được (dense/hybrid/rerank cần
+  indexes/faiss.index và thư viện sentence-transformers, faiss-cpu), chọn phương pháp thay thế nếu không.
 - article_label(), citation_warnings(): chuỗi hiển thị cho giao diện.
 """
 from __future__ import annotations
@@ -17,13 +19,20 @@ from typing import Any
 
 from src.config import load_config, resolve_path
 
-__all__ = ["REAL", "SAMPLE", "AppResult", "parse_app_args", "real_data_paths", "detect_mode",
-           "llm_status", "load_retriever", "sample_questions", "ask", "article_label",
+__all__ = ["REAL", "SAMPLE", "AppResult", "MethodOption", "METHOD_LABELS", "parse_app_args",
+           "real_data_paths", "detect_mode", "llm_status", "method_options", "resolve_method", "load_retriever", "sample_questions", "ask", "article_label",
            "citation_warnings"]
 
 REAL = "real"
 SAMPLE = "sample"
 MAX_QUESTION_CHARS = 2000
+METHOD_LABELS = {
+    "bm25": "BM25 (từ khoá)",
+    "dense": "Dense (bge-m3 + FAISS)",
+    "hybrid": "Hybrid (BM25 + dense, RRF)",
+    "hybrid_rerank": "Hybrid + rerank (bge-reranker-v2-m3)",
+}
+DENSE_LIBS = ("sentence_transformers", "faiss")
 
 
 @dataclass
@@ -39,11 +48,21 @@ class AppResult:
     error: str | None = None
 
 
+@dataclass
+class MethodOption:
+    method: str
+    label: str
+    available: bool
+    reason: str = ""
+
+
 def parse_app_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Cờ dòng lệnh của app: streamlit run app.py -- --sample [--dry-run]."""
     ap = argparse.ArgumentParser(description="Giao diện chatbot tư vấn pháp luật")
     ap.add_argument("--sample", action="store_true", help="dùng DỮ LIỆU MẪU (data/sample/) để demo")
     ap.add_argument("--dry-run", action="store_true", help="không gọi LLM, chỉ hiện ngữ cảnh")
+    ap.add_argument("--method", choices=list(METHOD_LABELS), default=None,
+                    help="phương pháp truy xuất mặc định (mặc định: generation.method trong config.yaml)")
     a, _ = ap.parse_known_args(argv or [])
     return a
 
@@ -86,6 +105,51 @@ def llm_status(env_file: Path | None = None) -> tuple[bool, str]:
     if not os.environ.get(key_env, "").strip():
         return False, f"Chưa có `{key_env}` trong `.env` nên chỉ hiện ngữ cảnh (như --dry-run)."
     return True, "Đã có khoá LLM."
+
+
+# ---------------------------------------------------------------- phương pháp truy xuất
+def faiss_index_path() -> Path:
+    return resolve_path("indexes_dir") / load_config()["retrieval"]["dense"]["faiss_file"]
+
+
+def method_options(mode: str, faiss_path: Path | None = None,
+                   missing_libs: list[str] | None = None) -> list[MethodOption]:
+    """Các phương pháp truy xuất theo thứ tự METHOD_LABELS, kèm dùng được không và lý do.
+
+    BM25 luôn dùng được. Dense/hybrid/hybrid_rerank cần dữ liệu thật, thư viện sentence-transformers
+    và faiss-cpu, và indexes/faiss.index (build trên GPU Colab bằng notebooks/colab_embed.ipynb).
+    """
+    if missing_libs is None:
+        missing_libs = [m for m in DENSE_LIBS if importlib.util.find_spec(m) is None]
+    faiss_path = Path(faiss_path or faiss_index_path())
+    reasons: list[str] = []
+    if mode == SAMPLE:
+        reasons.append("Dữ liệu mẫu chỉ có BM25.")
+    else:
+        if missing_libs:
+            names = {"sentence_transformers": "sentence-transformers", "faiss": "faiss-cpu"}
+            reasons.append("Chưa cài " + ", ".join(names.get(m, m) for m in missing_libs) + ".")
+        if not faiss_path.exists():
+            reasons.append(f"Chưa có indexes/{faiss_path.name} (build trên GPU Colab bằng "
+                           "notebooks/colab_embed.ipynb).")
+    reason = " ".join(reasons)
+    out = []
+    for m, label in METHOD_LABELS.items():
+        ok = m == "bm25" or not reason
+        out.append(MethodOption(m, label, ok, "" if ok else reason))
+    return out
+
+
+def resolve_method(requested: str | None, options: list[MethodOption]) -> tuple[str, str]:
+    """(phương pháp sẽ dùng, ghi chú). Phương pháp chưa dùng được thì quay về BM25 và nói lý do."""
+    by = {o.method: o for o in options}
+    requested = requested or load_config()["generation"]["method"]
+    opt = by.get(requested)
+    if opt is None:
+        return "bm25", f"Không có phương pháp '{requested}', dùng {METHOD_LABELS['bm25']}."
+    if opt.available:
+        return requested, ""
+    return "bm25", f"{opt.label} chưa dùng được: {opt.reason} Đang dùng {METHOD_LABELS['bm25']}."
 
 
 def load_retriever(mode: str) -> Any:
