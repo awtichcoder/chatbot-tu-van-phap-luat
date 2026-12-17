@@ -195,3 +195,21 @@ Mẫu:
   - `67a308b` – Đánh giá retrieval dense và hybrid trên CPU máy cloud.
   - `97e37b7` – app.py mặc định dùng hybrid khi máy có faiss.index.
   - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
+
+## [17/12/2026 15:15 (UTC+7)] - Kiệt (Claude làm hộ, máy cloud) - main
+
+- Mục tiêu: đo hybrid + rerank trên 1.633 câu test bằng CPU máy cloud (Kiệt chọn chạy lại trên cloud), dù một lệnh chạy nền chỉ được tối đa 2 giờ.
+- Việc đã làm:
+  - `retrieval_eval` lưu xếp hạng theo từng nhóm câu (`--batch`, mặc định 50) vào `reports/runs/_progress/<method>.jsonl`; chạy lại cùng lệnh thì bỏ qua câu đã xong; `--max-minutes` dừng gọn và thoát mã 3. Thời gian/câu cộng dồn qua các lượt. Thêm 5 test (`tests/test_retrieval_eval_progress.py`).
+  - Chạy rerank hai lượt (110 phút dừng ở 950 câu, lượt hai xong 683 câu còn lại).
+  - Kết quả hybrid + rerank: Recall@1 0.174, Recall@5 0.356, Recall@10 0.444, MRR@10 0.343, Hit@1 0.254, Hit@5 0.457, Hit@10 0.544; khoảng 8,1 giây/câu trên CPU (bf16, rerank top-50).
+  - So với hybrid (Recall@5 0.342, MRR@10 0.333, Hit@10 0.538, 23 ms/câu): hơn khoảng 1–2 điểm.
+- Quyết định kỹ thuật và lý do:
+  - Giữ `generation.app_method: hybrid`: rerank chỉ hơn chút mà mỗi câu hỏi trên app chậm thêm vài giây trên CPU. Rerank vẫn chọn được ở thanh bên; nên làm mặc định khi chạy trên GPU.
+  - File tiến độ gắn với dấu vân tay (phương pháp, danh sách câu, cấu hình retrieval) để không ghép nhầm kết quả của cấu hình khác; dòng ghi dở khi bị ngắt thì bỏ qua.
+- Vấn đề gặp phải và cách xử lý:
+  - Tốc độ rerank dao động 6–9 câu/phút (máy dùng chung), nên cần hai lượt thay vì ước tính 3,5 giờ liền.
+  - Thử nhanh BM25 30 câu để kiểm tra lệnh đã ghi đè số BM25 trong báo cáo; đã khôi phục bằng `git checkout` trước khi commit.
+- Commit liên quan:
+  - `8d85ab0` – retrieval_eval lưu tiến độ, chạy tiếp được, `--max-minutes`.
+  - Commit số liệu hybrid + rerank và cập nhật `handoff.md`, `nhat-ki.md` ngay sau đó.
