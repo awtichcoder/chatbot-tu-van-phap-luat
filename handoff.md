@@ -83,7 +83,7 @@ Làm theo thứ tự, trên `main`:
 
 ## Đích đến của bước kế tiếp
 
-- Có `reports/answer_eval.md` với số chấm câu trả lời thật (LLM + judge) trên 50 câu test, và `app.py` trả lời được bằng LLM thật; `python -m pytest tests` vẫn pass 36/36.
+- Có `reports/answer_eval.md` với số chấm câu trả lời thật (LLM + judge) trên 50 câu test, và `app.py` trả lời được bằng LLM thật; `python -m pytest tests` vẫn pass 41/41.
 
 ## Quy trình cuối mỗi session
 
