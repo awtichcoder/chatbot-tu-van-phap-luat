@@ -221,3 +221,24 @@ Mẫu:
   - Kiểm tra trên máy Kiệt: `streamlit run app.py -- --sample` khởi động không lỗi; `answer --dry-run` trả đúng Điều 113 Bộ luật Lao động. Chưa chạy lại từ đầu trên máy mới, chưa chạy hai notebook.
 - Commit liên quan:
   - Commit thêm `README.md`, cập nhật `handoff.md` và `nhat-ki.md`.
+
+## [18/12/2026 01:10 (UTC+7)] - Kiệt (Claude làm hộ, lượt chạy đêm tự động, máy cloud) - main
+
+- Mục tiêu: bước 3 của `handoff.md`, đưa dense/hybrid vào `notebooks/colab_llm_eval.ipynb` (không cần khoá LLM).
+- Việc đã làm:
+  - Notebook mặc định `METHOD = "hybrid"`. Ô cài thư viện giữ `sentence-transformers`, `faiss-cpu` khi `METHOD` khác `bm25`.
+  - Ô mới "7. Dense index": lấy lại `faiss.index` từ Drive nếu dấu vân tay trùng, không thì chạy `python -m src.retrieval.build_dense --keep-parts` với `indexes/dense_parts` trỏ (symlink) lên Drive để mất kết nối thì chạy tiếp, xong thì lưu `faiss.index` lên Drive và xoá các phần.
+  - `src/retrieval/index_cache.py`: dấu vân tay gồm model, `max_seq_length`, cột văn bản, số chunk và SHA-256 nội dung chunk; lưu file trước, ghi dấu vân tay sau cùng.
+  - Thư mục kết quả đổi thành `reports/local_llm/<model>_<METHOD>/` để chạy bm25 và hybrid không ghi đè nhau. Ô thử câu hỏi giải phóng retriever (bge-m3 trên GPU) trước khi chấm.
+  - Thêm 8 test (`tests/test_index_cache.py`, `tests/test_notebooks.py`). README mục Colab cập nhật.
+- Quyết định kỹ thuật và lý do:
+  - Lấy lại `faiss.index` theo nội dung chunk thay vì theo commit (như dữ liệu/BM25): commit mới mà dữ liệu không đổi thì khỏi embed lại 15–30 phút; chunk đổi một chữ thì build lại, không dùng nhầm index cũ.
+  - Build dense chạy ở tiến trình con trước khi nạp Qwen, nên VRAM của lúc embed được trả lại hết. Khi chấm, bge-m3 (khoảng 1 GB fp16) và Qwen 7B 4-bit (khoảng 5,5–6 GB) cùng nằm trên T4 15 GB.
+  - Ô dense lỗi thì không tự quay về BM25: báo lỗi và hướng dẫn đổi `METHOD = "bm25"`, để số chấm luôn đúng phương pháp ghi trên thư mục.
+  - Chưa đổi `generation.method` sang hybrid (xem bước 3 trong `handoff.md`).
+- Vấn đề gặp phải và cách xử lý:
+  - Không có GPU nên chưa chạy notebook. Đã chạy thử ô dense bằng một script ngoài repo với `build_dense` giả: build mới, máy mới lấy lại từ "Drive", chunk đổi thì build lại, `METHOD = "bm25"` thì bỏ qua; `sh_live` in đúng và báo lỗi khi lệnh hỏng.
+  - Máy cloud mới chưa cài `requirements.txt`, lượt chạy tự động không cài: 58 pass, 6 bỏ qua. Trên máy đủ thư viện cần thấy 70/70.
+- Commit liên quan:
+  - `70ef756` – Notebook colab_llm_eval chấm với hybrid, `index_cache`, test.
+  - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
