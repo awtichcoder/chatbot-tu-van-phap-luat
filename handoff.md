@@ -22,6 +22,7 @@
 
 | Đường dẫn | Vai trò |
 |---|---|
+| `README.md` | Hướng dẫn cài, chạy (local và Colab), cấu hình LLM, kết quả truy xuất |
 | `config.yaml` | Cấu hình chung: đường dẫn, nhà cung cấp LLM, nguồn dữ liệu, văn bản bổ sung/sửa tiêu đề/loại, tham số retrieval, eval và generation |
 | `requirements.txt` | Thư viện Python cần cài |
 | `.env.example` | Mẫu biến môi trường cho LLM (`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`); file `.env` thật không commit |
@@ -86,7 +87,7 @@ Làm theo thứ tự, trên `main`:
 1. **Kiệt chạy `notebooks/colab_llm_eval.ipynb` trên Colab:** mở https://colab.research.google.com/github/awtichcoder/chatbot-tu-van-phap-luat/blob/main/notebooks/colab_llm_eval.ipynb, Runtime → Change runtime type → T4 GPU, Runtime → Run all, cho phép Google Drive. Lần đầu khoảng 15–20 phút chuẩn bị rồi khoảng 50–70 phút cho 50 câu (ước tính, chưa đo). Mất kết nối thì Run all lại. Xong thì file zip tự tải về (bản sao trong `MyDrive/AI-PhapLuat-llm-eval/`). Đưa zip vào repo: giải nén vào `reports/local_llm/` (zip đã có thư mục `local_llm/qwen2.5-7b-instruct/`), commit, ghi số vào `nhat-ki.md` và ghi rõ là số THAM KHẢO của model 7B tự chấm. Không ghi đè `reports/answer_eval.md`. Nếu ô "Thử một câu hỏi" ra chữ lỗi (vd toàn dấu "!") hoặc hết VRAM: đổi `MODEL_ID` sang `Qwen/Qwen2.5-3B-Instruct` rồi Run all lại.
 2. **Khi có endpoint LLM nhận lượt gọi từ chương trình thường** (endpoint hiện tại chỉ nhận client lập trình chính thức: cần Kiệt hỏi nhà cung cấp hoặc đổi sang khoá/endpoint khác, sửa `.env`, không commit): `python scripts/test_api.py`, rồi `python -m src.eval.answer_eval` (50 câu, gọi LLM + judge), commit `reports/answer_eval.md` (sẽ ghi đè bản dry-run hiện tại; giữ số dry-run trong `nhat-ki.md`). Sau đó hỏi thử trên `app.py` với công tắc "Gọi LLM" bật.
 3. Đưa dense/hybrid vào `notebooks/colab_llm_eval.ipynb` (build hoặc tải `faiss.index`, `METHOD = "hybrid"`) rồi mới đổi `generation.method` sang `hybrid`; hiện giữ `bm25` để notebook và máy Kiệt (chưa có faiss.index) không hỏng. Rerank chỉ nên làm mặc định khi chạy trên GPU (trên CPU khoảng 8 giây/câu).
-4. Làm được ngay nếu chưa có Colab lẫn khoá LLM: README ngắn hướng dẫn cài và chạy (dữ liệu, BM25, app, đánh giá, hai notebook Colab).
+4. (Xong 17/12/2026) `README.md` hướng dẫn cài và chạy. Khi có số liệu LLM hoặc đổi lệnh/tham số thì cập nhật bảng trạng thái và kết quả trong đó.
 
 ## Đích đến của bước kế tiếp
 

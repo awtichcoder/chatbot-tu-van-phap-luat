@@ -213,3 +213,11 @@ Mẫu:
 - Commit liên quan:
   - `8d85ab0` – retrieval_eval lưu tiến độ, chạy tiếp được, `--max-minutes`.
   - Commit số liệu hybrid + rerank và cập nhật `handoff.md`, `nhat-ki.md` ngay sau đó.
+
+## [17/12/2026 21:05 (UTC+7)] - Kiệt (Claude làm hộ, máy Kiệt) - main
+
+- Việc đã làm:
+  - Viết `README.md`: chạy thử với dữ liệu mẫu, build dữ liệu thật, cấu hình LLM, hai notebook Colab, kết quả truy xuất, giới hạn của kho luật.
+  - Kiểm tra trên máy Kiệt: `streamlit run app.py -- --sample` khởi động không lỗi; `answer --dry-run` trả đúng Điều 113 Bộ luật Lao động. Chưa chạy lại từ đầu trên máy mới, chưa chạy hai notebook.
+- Commit liên quan:
+  - Commit thêm `README.md`, cập nhật `handoff.md` và `nhat-ki.md`.
