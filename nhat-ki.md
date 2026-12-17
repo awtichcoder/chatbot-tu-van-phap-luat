@@ -120,3 +120,19 @@ Mẫu:
   - Câu "Mức phạt khi vượt đèn đỏ đối với xe máy là bao nhiêu?" BM25 lấy cả hai điều Bộ luật Hình sự về vượt quá giới hạn phòng vệ (trùng chữ "vượt"); mức phạt cụ thể nằm ở nghị định, không có trong kho luật. Đây là giới hạn của BM25 và của kho, không phải lỗi app.
 - Commit liên quan:
   - Commit cập nhật `handoff.md` và `nhat-ki.md` này (không có thay đổi code).
+
+## [17/12/2026 07:55 (UTC+7)] - Kiệt (Claude làm hộ) - main
+- Việc đã làm:
+  - Kiệt chọn làm tiếp phần chọn phương pháp truy xuất trên app. Thêm ô chọn bm25/dense/hybrid/hybrid_rerank ở thanh bên `app.py`, cờ `-- --method`, và dòng "Phương pháp truy xuất" dưới danh sách điều luật.
+  - `src/ui/logic.py`: thêm `method_options()` (phương pháp nào dùng được và vì sao) và `resolve_method()` (phương pháp chưa dùng được thì quay về BM25 kèm ghi chú). Thêm 5 test, `python -m pytest tests` pass 41/41.
+  - Chạy thử bằng `streamlit.testing` trên dữ liệu thật và dữ liệu mẫu: chọn "Hybrid + rerank" thì app báo chưa dùng được, nêu lý do và vẫn trả 5 điều luật bằng BM25, không lỗi.
+- Quyết định kỹ thuật và lý do:
+  - Vẫn liệt kê cả bốn phương pháp (ghi "(chưa dùng được)") thay vì ẩn, để người dùng biết app hỗ trợ và biết thiếu gì; Streamlit không khoá được từng lựa chọn trong selectbox nên khoá bằng cách quay về BM25.
+  - Điều kiện dùng được dense/hybrid/rerank: dữ liệu thật, có thư viện `sentence_transformers` và `faiss`, có `indexes/faiss.index`. Model rerank và bge-m3 tải lần đầu khi dùng nên không kiểm tra trước; nếu tải lỗi thì `ask()` trả lỗi "Lỗi khi tìm điều luật" lên giao diện thay vì làm sập app.
+  - Dữ liệu mẫu chỉ có BM25 vì `sample_retriever()` dựng BM25 trong bộ nhớ, không có FAISS.
+  - Mặc định lấy `generation.method` trong `config.yaml`, nên đổi config sau khi có số liệu Colab là app đổi theo.
+- Vấn đề gặp phải và cách xử lý:
+  - Không có.
+- Commit liên quan:
+  - `bc04173` – app.py: thêm chọn phương pháp truy xuất, dense/hybrid/rerank báo chưa dùng được và quay về BM25 khi thiếu index hoặc thư viện.
+  - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
