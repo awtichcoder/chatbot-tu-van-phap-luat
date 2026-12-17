@@ -6,14 +6,14 @@
 ## Trạng thái hiện tại
 
 - **Nhánh đang làm:** `main`. Từ 16/12/2026 Kiệt yêu cầu làm và push thẳng lên `main` (không qua nhánh `kiet` nữa). Nhánh của Khoa (`khoa`) chưa có trên remote.
-- **Commit mới nhất đã push trên `main`:** `2954bf3` (17/12/2026) – "Thêm giao diện Streamlit app.py, tách logic vào src/ui/logic.py kèm test", sau đó là commit cập nhật `handoff.md` và `nhat-ki.md`.
+- **Commit mới nhất đã push trên `main`:** `2954bf3` (17/12/2026) – "Thêm giao diện Streamlit app.py, tách logic vào src/ui/logic.py kèm test", sau đó là các commit cập nhật `handoff.md` và `nhat-ki.md` (lần cuối sau khi chạy thử app).
 - **Tiến độ theo giai đoạn:**
   - Giai đoạn 1 (dữ liệu): XONG. Kho luật `undertheseanlp/UTS_VLC` split 2026, 305 văn bản dùng được, 19.880 điều, 71.276 chunk. Xem `reports/data_stats.md`.
   - Giai đoạn 2–3 (retrieval): BM25 đã đánh giá trên máy local (1.633 câu test: Recall@5 = 0.284, Recall@10 = 0.360, MRR@10 = 0.267). Dense (bge-m3 + FAISS), hybrid (RRF) và rerank đã có code nhưng CHƯA có số liệu, cần chạy `notebooks/colab_embed.ipynb` trên GPU Colab.
   - Sinh câu trả lời: ĐÃ CÓ CODE (`src/generation/answer.py`, `src/generation/citation_check.py`). ĐÃ chạy `--dry-run` trên dữ liệu thật (ngữ cảnh đúng Bộ luật Lao động cho câu hỏi mẫu). CHƯA gọi LLM thật (chưa có `.env`). Tên văn bản thật đã kiểm tra: 305/305 văn bản khớp trích dẫn theo 4 cách ghi (tên, tên + năm, tên + số hiệu, chữ thường).
   - Đánh giá câu trả lời: ĐÃ chạy dry-run trên TẬP TEST THẬT (`reports/answer_eval.md`, 1.633 câu, BM25): 37,1% câu có ít nhất 1 điều gold trong ngữ cảnh, 28,4% điều gold nằm trong ngữ cảnh, trùng Hit@5 = 0.371 và Recall@5 = 0.284 trong `reports/retrieval.md`. Phần chấm câu trả lời và LLM-judge CHƯA có số vì chưa có khoá LLM. Kết quả mẫu vẫn ở `reports/sample/`.
-  - Test: `python -m pytest tests` trên máy cloud phiên này: 32 pass, 4 bỏ qua (cần `underthesea`, `rank_bm25`, `pyarrow` mà máy chưa cài). Máy đủ thư viện thì phải là 36/36.
-  - Giao diện: ĐÃ CÓ `app.py` (Streamlit) + logic `src/ui/logic.py` có test. Tự chọn dữ liệu thật khi đã build `data/processed/chunks.parquet` và `indexes/bm25.pkl`, chưa có thì dùng DỮ LIỆU MẪU; chưa có khoá LLM thì chỉ hiện ngữ cảnh như `--dry-run`. CHƯA chạy thử `streamlit run` vì máy cloud phiên này chưa cài `streamlit` (cài thư viện theo `requirements.txt` cần Kiệt đồng ý).
+  - Test: `python -m pytest tests` pass 36/36 (máy cloud đã cài `requirements.txt`, trừ `sentence-transformers` và `faiss-cpu`, Kiệt đồng ý ngày 17/12/2026).
+  - Giao diện: XONG ở chế độ ngữ cảnh. `app.py` (Streamlit) + logic `src/ui/logic.py` có test. Tự chọn dữ liệu thật khi đã build `data/processed/chunks.parquet` và `indexes/bm25.pkl`, chưa có thì dùng DỮ LIỆU MẪU; chưa có khoá LLM thì chỉ hiện ngữ cảnh như `--dry-run`. Đã chạy thử trên máy cloud: `streamlit run app.py --server.headless true` mở được (health `ok`), hỏi trên cả dữ liệu mẫu và dữ liệu thật ra 5 điều luật, không lỗi; nút câu hỏi mẫu điền đúng câu hỏi. CHƯA thử phần gọi LLM thật (chưa có `.env`).
 - **Máy cloud:** từ 17/12/2026 đã tải được dữ liệu từ Hugging Face (Kiệt đã mở các tên miền huggingface.co, hf.co và các tên miền tải file của HF trong cài đặt mạng). Mỗi phiên mới trên máy cloud vẫn phải chạy lại `python -m src.data.build` (khoảng 1–2 phút) và `python -m src.retrieval.build_bm25` (khoảng 1 phút) vì `data/processed/` và `indexes/` không commit. Chưa có `.env` nên chưa gọi được LLM.
 
 ## Danh sách file hiện tại
@@ -70,19 +70,19 @@ Thư mục `data/processed/`, `indexes/`, `logs/`, `data/cache/` bị `.gitignor
 - `app.py` (mới): giao diện Streamlit, chỉ phần hiển thị.
 - `src/ui/__init__.py`, `src/ui/logic.py` (mới): logic của giao diện.
 - `tests/test_ui_logic.py` (mới): 14 test.
-- `handoff.md`, `nhat-ki.md`: cập nhật cuối session.
+- `handoff.md`, `nhat-ki.md`: cập nhật cuối session (hai lần: sau khi viết code và sau khi chạy thử app).
 
 ## Bước tiếp theo
 
 Làm theo thứ tự, trên `main`:
 
-1. **Chạy thử giao diện** (cần cài thư viện, Kiệt đồng ý trước khi cài trên máy cloud): `pip install -r requirements.txt` (có thể bỏ `sentence-transformers`, `faiss-cpu`), `python -m pytest tests` phải pass 36/36, rồi `streamlit run app.py --server.headless true -- --sample` và kiểm tra trang trả về không lỗi; sau đó build dữ liệu thật (`python -m src.data.build`, `python -m src.retrieval.build_bm25`) và chạy lại không có `--sample`. Sửa lỗi giao diện nếu có.
-2. **Khi có `.env` hợp lệ** (Kiệt tự tạo, không commit): `python scripts/test_api.py`, rồi `python -m src.eval.answer_eval` (50 câu, gọi LLM + judge), commit `reports/answer_eval.md` (sẽ ghi đè bản dry-run hiện tại; giữ số dry-run trong `nhat-ki.md`). Thử hỏi trên `app.py` với LLM thật.
-3. Khi có Colab (cần GPU): chạy `notebooks/colab_embed.ipynb`, đưa `reports/` về repo, cập nhật `reports/retrieval.md` với 4 dòng bm25/dense/hybrid/hybrid_rerank và đổi `generation.method` sang phương pháp tốt nhất. BM25 chỉ đưa được điều đúng vào ngữ cảnh ở 37% câu, nên đây là chỗ cải thiện lớn nhất cho chất lượng câu trả lời.
+1. **Khi có `.env` hợp lệ** (Kiệt tự tạo, không commit): `python scripts/test_api.py`, rồi `python -m src.eval.answer_eval` (50 câu, gọi LLM + judge), commit `reports/answer_eval.md` (sẽ ghi đè bản dry-run hiện tại; giữ số dry-run trong `nhat-ki.md`). Sau đó hỏi thử trên `app.py` với công tắc "Gọi LLM" bật, kiểm tra câu trả lời và cảnh báo trích dẫn hiện đúng.
+2. Khi có Colab (cần GPU): chạy `notebooks/colab_embed.ipynb`, đưa `reports/` về repo, cập nhật `reports/retrieval.md` với 4 dòng bm25/dense/hybrid/hybrid_rerank và đổi `generation.method` sang phương pháp tốt nhất. BM25 chỉ đưa được điều đúng vào ngữ cảnh ở 37% câu, nên đây là chỗ cải thiện lớn nhất cho chất lượng câu trả lời (vd câu "mức phạt vượt đèn đỏ xe máy" BM25 lấy cả điều Bộ luật Hình sự không liên quan).
+3. Làm được ngay nếu chưa có khoá LLM lẫn Colab: thêm chọn phương pháp truy xuất trên app (chỉ hiện dense/hybrid khi có `indexes/faiss.index`), hoặc README ngắn hướng dẫn cài và chạy.
 
 ## Đích đến của bước kế tiếp
 
-- `streamlit run app.py` mở được trang và trả lời (ít nhất ở chế độ ngữ cảnh) trên cả dữ liệu mẫu lẫn dữ liệu thật; `python -m pytest tests` pass 36/36 trên máy đủ thư viện.
+- Có `reports/answer_eval.md` với số chấm câu trả lời thật (LLM + judge) trên 50 câu test, và `app.py` trả lời được bằng LLM thật; `python -m pytest tests` vẫn pass 36/36.
 
 ## Quy trình cuối mỗi session
 

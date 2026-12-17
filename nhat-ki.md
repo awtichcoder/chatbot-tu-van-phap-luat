@@ -106,3 +106,17 @@ Mẫu:
 - Commit liên quan:
   - `2954bf3` – Thêm giao diện Streamlit app.py, tách logic vào src/ui/logic.py kèm test.
   - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
+
+## [17/12/2026 07:45 (UTC+7)] - Kiệt (Claude làm hộ) - main
+- Việc đã làm:
+  - Kiệt đồng ý cài thư viện: cài `requirements.txt` lên máy cloud, trừ `sentence-transformers` và `faiss-cpu`. `python -m pytest tests` pass 36/36 (4 test trước bị bỏ qua nay chạy được).
+  - Chạy thử `app.py` trên dữ liệu mẫu: `streamlit run app.py --server.headless true -- --sample` trả trang 200 và health `ok`; dùng `streamlit.testing` gửi câu hỏi qua form: ra 5 điều Bộ luật Lao động, không lỗi; nút câu hỏi mẫu điền đúng vào ô hỏi.
+  - Build lại dữ liệu thật (`src.data.build` + `src.retrieval.build_bm25`, tổng khoảng 3 phút) rồi chạy thử app không có `--sample`: câu "Người lao động nghỉ việc không báo trước có được trả lương không?" ra đúng 5 điều như lần dry-run bằng CLI (Điều 168, 115, 35, 99, 100 Bộ luật Lao động). Một lượt hỏi kể cả nạp kho luật mất khoảng 4 giây.
+- Quyết định kỹ thuật và lý do:
+  - Không cần sửa code app sau khi chạy thử, nên phiên này chỉ cập nhật `handoff.md` và `nhat-ki.md`.
+  - Bước 1 cũ (chạy thử giao diện) đã xong; bước tiếp theo quay về chấm câu trả lời bằng LLM thật khi có `.env`.
+- Vấn đề gặp phải và cách xử lý:
+  - Build lại dữ liệu lại đổi thứ tự hai dòng cùng số câu trong `reports/data_stats.md` như lần trước; không có thay đổi thật nên giữ file cũ.
+  - Câu "Mức phạt khi vượt đèn đỏ đối với xe máy là bao nhiêu?" BM25 lấy cả hai điều Bộ luật Hình sự về vượt quá giới hạn phòng vệ (trùng chữ "vượt"); mức phạt cụ thể nằm ở nghị định, không có trong kho luật. Đây là giới hạn của BM25 và của kho, không phải lỗi app.
+- Commit liên quan:
+  - Commit cập nhật `handoff.md` và `nhat-ki.md` này (không có thay đổi code).
