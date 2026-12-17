@@ -175,7 +175,7 @@ Mẫu:
   - `a470a5c` – Chấm câu trả lời bằng model mở trên Colab: provider hf_local, notebook colab_llm_eval, chạy tiếp khi mất kết nối.
   - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
 
-## [17/12/2026 11:35 (UTC+7)] - Kiệt (Claude làm hộ, máy cloud) - main
+## [17/12/2026 10:45 (UTC+7)] - Kiệt (Claude làm hộ, máy cloud) - main
 - Việc đã làm:
   - Kiệt không có GPU và đồng ý build dense trên CPU máy cloud. Cài `sentence-transformers`, `faiss-cpu` (torch bản PyPI, `download.pytorch.org` bị chặn nên không lấy được bản CPU riêng).
   - Đo tốc độ bge-m3 trên 4 nhân: fp32 4,3 chunk/s (≈ 4,5 giờ cho 71.276 chunk); bf16 20 chunk/s (CPU có AMX-BF16), cosine với fp32 ≥ 0,998 trên 192 chunk mẫu. Chọn bf16.
