@@ -38,7 +38,7 @@ with st.sidebar:
                         help="Tắt thì chỉ hiện các điều luật tìm được (như --dry-run).")
     options = logic.method_options(mode)
     names = [o.method for o in options]
-    default = args.method or logic.resolve_method(None, options)[0]
+    default = args.method or logic.default_method(options)
     picked = st.selectbox(
         "Phương pháp truy xuất", names, index=names.index(default) if default in names else 0,
         format_func=lambda m: next(o.label + ("" if o.available else " (chưa dùng được)")

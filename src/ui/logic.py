@@ -20,7 +20,8 @@ from typing import Any
 from src.config import load_config, resolve_path
 
 __all__ = ["REAL", "SAMPLE", "AppResult", "MethodOption", "METHOD_LABELS", "parse_app_args",
-           "real_data_paths", "detect_mode", "llm_status", "method_options", "resolve_method", "load_retriever", "sample_questions", "ask", "article_label",
+           "real_data_paths", "detect_mode", "llm_status", "method_options", "resolve_method",
+           "default_method", "load_retriever", "sample_questions", "ask", "article_label",
            "citation_warnings"]
 
 REAL = "real"
@@ -138,6 +139,17 @@ def method_options(mode: str, faiss_path: Path | None = None,
         ok = m == "bm25" or not reason
         out.append(MethodOption(m, label, ok, "" if ok else reason))
     return out
+
+
+def default_method(options: list[MethodOption]) -> str:
+    """Phương pháp mặc định của app: generation.app_method nếu dùng được, không thì generation.method
+    (nếu cũng không dùng được thì BM25)."""
+    g = load_config()["generation"]
+    by = {o.method: o for o in options}
+    for m in (g.get("app_method"), g["method"]):
+        if m in by and by[m].available:
+            return m
+    return "bm25"
 
 
 def resolve_method(requested: str | None, options: list[MethodOption]) -> tuple[str, str]:

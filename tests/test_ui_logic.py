@@ -217,3 +217,11 @@ def test_ask_passes_method_to_retriever(chunks):
 
     res = logic.ask("Nghỉ không báo trước?", R(chunks), use_llm=False, method="hybrid")
     assert res.method == "hybrid" and seen == ["hybrid"]
+
+
+def test_default_method_prefers_app_method_when_available(tmp_path):
+    f = tmp_path / "faiss.index"
+    assert logic.default_method(logic.method_options(logic.REAL, f, missing_libs=[])) == "bm25"
+    f.write_bytes(b"x")
+    assert logic.default_method(logic.method_options(logic.REAL, f, missing_libs=[])) == "hybrid"
+    assert logic.default_method(logic.method_options(logic.SAMPLE, f, missing_libs=[])) == "bm25"
