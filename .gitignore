@@ -28,3 +28,7 @@ Thumbs.db
 
 # Kết quả từng câu của lượt chạy DỮ LIỆU MẪU (chỉ giữ báo cáo .md)
 reports/sample/runs/
+
+# tiến độ đánh giá retrieval đang chạy dở (retrieval_eval --max-minutes)
+reports/runs/_progress/
+reports/sample/runs/_progress/

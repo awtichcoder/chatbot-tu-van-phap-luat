@@ -10,16 +10,22 @@ Chạy:  python -m src.eval.retrieval_eval --methods bm25
        python -m src.eval.retrieval_eval --methods bm25 dense hybrid hybrid_rerank   (Colab GPU)
 Kết quả từng phương pháp lưu ở reports/runs/<method>.parquet và reports/runs/metrics.json;
 reports/retrieval.md được viết lại từ toàn bộ metrics.json (gộp kết quả local + Colab).
+
+Chạy dài (vd hybrid_rerank trên CPU, khoảng 4 giây/câu): xếp hạng được lưu dần theo từng nhóm
+--batch câu vào reports/runs/_progress/<method>.jsonl; chạy lại cùng lệnh thì bỏ qua câu đã xong.
+--max-minutes N dừng gọn sau N phút (mã thoát 3 = chưa xong, chạy lại để tiếp).
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import platform
 import sys
 import time
 from datetime import datetime
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 
 import numpy as np
 import pandas as pd
@@ -56,6 +62,74 @@ def metrics_for(ranked: list[list[str]], gold: list[list[str]], ks: list[int]) -
         rr.append(1.0 / rank if rank else 0.0)
     out["mrr@10"] = float(np.mean(rr))
     return out
+
+
+UNFINISHED = 3  # mã thoát khi --max-minutes dừng trước khi xong
+
+
+def _fingerprint(method: str, qa_ids: list[str]) -> str:
+    """Gắn tiến độ với đúng phương pháp, tập câu hỏi và cấu hình retrieval."""
+    rcfg = load_config()["retrieval"]
+    raw = json.dumps([method, qa_ids, rcfg], sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def rank_with_progress(search: Callable[[list[str]], list[list[tuple[int, float]]]], method: str,
+                       qa_ids: list[str], questions: list[str], progress_file: Path, batch: int,
+                       deadline: float | None = None,
+                       log: Callable[[str], None] = print
+                       ) -> tuple[list[list[tuple[int, float]]], float] | None:
+    """Xếp hạng từng nhóm `batch` câu, ghi nối vào progress_file (jsonl) sau mỗi nhóm.
+
+    Chạy lại thì đọc các câu đã có và chỉ làm phần còn lại. File tiến độ của tập câu/cấu hình khác bị bỏ.
+    Trả về (rankings theo đúng thứ tự qa_ids, tổng giây xếp hạng qua mọi lần chạy),
+    hoặc None nếu hết giờ (deadline, time.time()) trước khi xong.
+    """
+    fp = _fingerprint(method, qa_ids)
+    done: dict[str, list[tuple[int, float]]] = {}
+    secs: dict[str, float] = {}
+    if progress_file.exists():
+        lines = progress_file.read_text(encoding="utf-8").splitlines()
+        if lines and json.loads(lines[0]).get("fingerprint") == fp:
+            for ln in lines[1:]:
+                try:
+                    d = json.loads(ln)
+                except json.JSONDecodeError:  # dòng cuối ghi dở khi bị ngắt
+                    continue
+                done[d["qa_id"]] = [(int(i), float(sc)) for i, sc in d["ranking"]]
+                secs[d["qa_id"]] = float(d.get("sec", 0.0))
+        else:
+            log(f"    file tiến độ {progress_file.name} thuộc lần chạy khác, làm lại từ đầu")
+            progress_file.unlink()
+    if not progress_file.exists():
+        progress_file.parent.mkdir(parents=True, exist_ok=True)
+        progress_file.write_text(json.dumps({"fingerprint": fp, "method": method}) + "\n", encoding="utf-8")
+    elif not progress_file.read_bytes().endswith(b"\n"):  # dòng ghi dở: xuống dòng trước khi ghi tiếp
+        with progress_file.open("a", encoding="utf-8") as f:
+            f.write("\n")
+    todo = [i for i, q in enumerate(qa_ids) if q not in done]
+    if done:
+        log(f"    đã có {len(done)}/{len(qa_ids)} câu từ lần trước, còn {len(todo)} câu")
+    t0 = time.time()
+    for start in range(0, len(todo), batch):
+        if deadline is not None and time.time() >= deadline:
+            log(f"    hết giờ: xong {len(qa_ids) - len(todo) + start}/{len(qa_ids)} câu, chạy lại để tiếp")
+            return None
+        part = todo[start:start + batch]
+        tb = time.time()
+        res = search([questions[i] for i in part])
+        per_q = (time.time() - tb) / max(len(part), 1)
+        with progress_file.open("a", encoding="utf-8") as f:
+            for i, r in zip(part, res):
+                f.write(json.dumps({"qa_id": qa_ids[i], "sec": per_q,
+                                    "ranking": [[int(d), float(sc)] for d, sc in r]}) + "\n")
+                done[qa_ids[i]] = r
+                secs[qa_ids[i]] = per_q
+        n = start + len(part)
+        rate = n / max(time.time() - t0, 1e-9)
+        log(f"    {len(qa_ids) - len(todo) + n}/{len(qa_ids)} câu ({rate * 60:.1f} câu/phút, "
+            f"còn khoảng {(len(todo) - n) / max(rate, 1e-9) / 60:.0f} phút)")
+    return [done[q] for q in qa_ids], sum(secs[q] for q in qa_ids)
 
 
 def write_report(all_metrics: dict[str, Any], ks: list[int]) -> str:
@@ -101,7 +175,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--methods", nargs="+", default=["bm25"], choices=METHODS)
     ap.add_argument("--max-questions", type=int, default=None)
     ap.add_argument("--host", default=platform.node() or "local", help="ghi chú nơi chạy (vd colab)")
+    ap.add_argument("--batch", type=int, default=50, help="số câu mỗi lần lưu tiến độ")
+    ap.add_argument("--max-minutes", type=float, default=None,
+                    help="dừng gọn sau số phút này (mã thoát 3), chạy lại để tiếp")
     args = ap.parse_args(argv)
+    deadline = time.time() + args.max_minutes * 60 if args.max_minutes else None
 
     cfg = load_config()["eval"]
     ks = cfg["ks"]
@@ -116,9 +194,12 @@ def main(argv: list[str] | None = None) -> int:
     ret = Retriever()
     for m in args.methods:
         print(f"--- {m}")
-        t0 = time.time()
-        rankings = ret.search_many(qs["question"].tolist(), m)
-        dt = time.time() - t0
+        pfile = runs_dir / "_progress" / f"{m}.jsonl"
+        res = rank_with_progress(lambda b: ret.search_many(b, m), m, qs["qa_id"].tolist(),
+                                 qs["question"].tolist(), pfile, args.batch, deadline)
+        if res is None:
+            return UNFINISHED
+        rankings, dt = res
         ranked = [articles_from_chunks(r, ret.chunk_article) for r in rankings]
         met = metrics_for(ranked, qs["gold"].tolist(), ks)
         by_area = []
@@ -135,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
                       "ranked_chunks": [[i for i, _ in r[:20]] for r in rankings]}
                      ).to_parquet(runs_dir / f"{m}.parquet", index=False)
         mpath.write_text(json.dumps(all_metrics, ensure_ascii=False, indent=1), encoding="utf-8")
+        pfile.unlink(missing_ok=True)
 
     rep = resolve_path("reports_dir") / cfg["report_file"]
     rep.write_text(write_report(all_metrics, ks), encoding="utf-8")
