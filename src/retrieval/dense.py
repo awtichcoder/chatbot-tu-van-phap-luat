@@ -10,7 +10,8 @@ from typing import Any
 import numpy as np
 
 
-def load_encoder(model_name: str, max_seq_length: int, fp16: bool) -> Any:
+def load_encoder(model_name: str, max_seq_length: int, fp16: bool, cpu_bf16: bool = False) -> Any:
+    """fp16 dùng trên GPU; cpu_bf16 dùng trên CPU (nhanh hơn nhiều khi CPU có AMX/AVX512-BF16)."""
     import torch
     from sentence_transformers import SentenceTransformer
 
@@ -19,6 +20,8 @@ def load_encoder(model_name: str, max_seq_length: int, fp16: bool) -> Any:
     model.max_seq_length = max_seq_length
     if fp16 and device == "cuda":
         model.half()
+    elif cpu_bf16 and device == "cpu":
+        model.to(torch.bfloat16)
     return model
 
 

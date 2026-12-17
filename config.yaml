@@ -203,6 +203,9 @@ retrieval:
     max_seq_length: 512
     batch_size: 128
     fp16: true
+    cpu_bf16: true              # trên CPU có AMX/AVX512-BF16: chạy bf16 nhanh ~4-5 lần, cosine với fp32 >= 0.998
+    cpu_batch_size: 16          # batch khi chạy trên CPU (batch_size ở trên dành cho GPU)
+    shard_size: 4096            # build_dense lưu từng phần này vào indexes/dense_parts/ để chạy tiếp khi gián đoạn
     query_prefix: ""            # bge-m3 không cần instruction cho truy vấn
     embeddings_file: embeddings.npy
     faiss_file: faiss.index
@@ -215,6 +218,7 @@ retrieval:
     batch_size: 32
     max_length: 512
     fp16: true
+    cpu_bf16: true              # như dense.cpu_bf16
   query_rewrite:
     enabled: false              # viết lại truy vấn bằng LLM (prompts/rewrite_query.txt) — đang TẮT
     prompt_file: rewrite_query.txt

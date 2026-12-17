@@ -58,8 +58,9 @@ class Retriever:
             d = self.cfg["dense"]
             index = DenseRetriever.load_index(resolve_path("indexes_dir") / d["faiss_file"])
             assert index.ntotal == len(self.chunks), "FAISS index lệch với chunks.parquet: build lại"
-            model = load_encoder(d["model"], d["max_seq_length"], d["fp16"])
-            self._dense = DenseRetriever(index, model, d["batch_size"], d["query_prefix"])
+            model = load_encoder(d["model"], d["max_seq_length"], d["fp16"], d.get("cpu_bf16", False))
+            bs = d["batch_size"] if str(model.device).startswith("cuda") else d.get("cpu_batch_size", 16)
+            self._dense = DenseRetriever(index, model, bs, d["query_prefix"])
         return self._dense
 
     @property
@@ -68,7 +69,7 @@ class Retriever:
             from src.retrieval.hybrid import load_reranker
 
             r = self.cfg["rerank"]
-            self._reranker = load_reranker(r["model"], r["max_length"], r["fp16"])
+            self._reranker = load_reranker(r["model"], r["max_length"], r["fp16"], r.get("cpu_bf16", False))
         return self._reranker
 
     # ------------------------------------------------------------ search

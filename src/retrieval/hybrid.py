@@ -15,7 +15,7 @@ def rrf(rankings: list[list[tuple[int, float]]], k: int = 60,
     return fused[:limit] if limit else fused
 
 
-def load_reranker(model_name: str, max_length: int, fp16: bool) -> Any:
+def load_reranker(model_name: str, max_length: int, fp16: bool, cpu_bf16: bool = False) -> Any:
     import torch
     from sentence_transformers import CrossEncoder
 
@@ -23,6 +23,8 @@ def load_reranker(model_name: str, max_length: int, fp16: bool) -> Any:
     kwargs: dict[str, Any] = {}
     if fp16 and device == "cuda":
         kwargs["model_kwargs"] = {"torch_dtype": torch.float16}
+    elif cpu_bf16 and device == "cpu":
+        kwargs["model_kwargs"] = {"torch_dtype": torch.bfloat16}
     return CrossEncoder(model_name, max_length=max_length, device=device, **kwargs)
 
 
