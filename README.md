@@ -116,7 +116,9 @@ Cả hai notebook cần GPU: **Runtime → Change runtime type → T4 GPU**. Kh�
 
 [![Mở trong Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/awtichcoder/chatbot-tu-van-phap-luat/blob/main/notebooks/colab_llm_eval.ipynb)
 
-Chọn **Run all** và cho phép truy cập Google Drive. Notebook tự clone repo, build dữ liệu và BM25, rồi dùng Qwen2.5-7B-Instruct (4-bit) trả lời và chấm 50 câu test. Ước tính 15–20 phút chuẩn bị và 50–70 phút chạy. Nếu mất kết nối, chọn Run all lần nữa để chạy tiếp từ Drive.
+Chọn **Run all** và cho phép truy cập Google Drive. Notebook tự clone repo, build dữ liệu, BM25 và chỉ mục dense (`faiss.index`, embed bằng bge-m3 trên GPU), rồi dùng Qwen2.5-7B-Instruct (4-bit) trả lời và chấm 50 câu test với ngữ cảnh lấy bằng `hybrid`, như app. Ước tính 30–50 phút chuẩn bị lần đầu (chưa đo trên Colab) và 50–70 phút chạy. Nếu mất kết nối, chọn Run all lần nữa để chạy tiếp từ Drive; `faiss.index` đã build được lưu trên Drive và dùng lại khi dữ liệu không đổi.
+
+Muốn chấm với BM25 (nhanh hơn, không cần chỉ mục dense), đổi `METHOD = "bm25"` ở ô cấu hình. Kết quả mỗi phương pháp nằm ở thư mục riêng, ví dụ `reports/local_llm/qwen2.5-7b-instruct_hybrid/`.
 
 Model tự chấm câu trả lời của chính nó, nên điểm chỉ để tham khảo.
 
