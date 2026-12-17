@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import os
 import random
 import time
 from datetime import datetime, timezone
@@ -33,9 +34,10 @@ _providers: dict[str, Provider] = {}
 
 # ---------------------------------------------------------------- provider
 def get_provider(name: str | None = None) -> Provider:
+    """Provider theo tên; không truyền thì lấy biến môi trường LLM_PROVIDER, rồi llm.provider trong config."""
     load_dotenv(resolve_path("env_file"), override=False)
     llm = load_config()["llm"]
-    name = name or llm["provider"]
+    name = name or os.environ.get("LLM_PROVIDER", "").strip() or llm["provider"]
     if name not in _providers:
         _providers[name] = make_provider(name, llm)
     return _providers[name]

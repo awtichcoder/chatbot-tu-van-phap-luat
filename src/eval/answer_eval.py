@@ -11,13 +11,18 @@ Chạy:
     python -m src.eval.answer_eval                      # tập test thật (data/processed), gọi LLM
     python -m src.eval.answer_eval --dry-run            # chỉ phần ngữ cảnh, không gọi LLM
     python -m src.eval.answer_eval --sample --dry-run   # DỮ LIỆU MẪU data/sample/, không cần tải kho luật
+    python -m src.eval.answer_eval --provider hf_local --progress tiendo.jsonl --out-dir reports/local_llm
+                                                        # model mở chạy local (Colab GPU), chạy tiếp được
 Kết quả: reports/answer_eval.md và reports/runs/answer_eval.parquet
-(chạy --sample thì ghi vào reports/sample/, không đè kết quả thật).
+(chạy --sample thì ghi vào reports/sample/, không đè kết quả thật; --out-dir đổi thư mục ghi).
+--progress: ghi từng câu vào file JSONL ngay khi xong; chạy lại với cùng file thì bỏ qua câu đã xong
+(câu bị lỗi được chạy lại), dùng khi Colab mất kết nối giữa chừng.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from datetime import datetime
@@ -126,40 +131,103 @@ def judge_input(user_input: str, answer_text: str, reference: str | None) -> str
     return "\n\n".join(parts)
 
 
-def evaluate(qs: pd.DataFrame, retriever: Any, *, method: str | None = None, dry_run: bool = False,
-             judge: bool = True, aliases: dict[str, str] | None = None) -> pd.DataFrame:
-    """Chạy answer() cho từng câu và chấm. Lỗi gọi LLM ở một câu được ghi lại, không dừng cả lượt."""
-    cfg = load_config()["eval"]["answer"]
-    rows: list[dict[str, Any]] = []
-    for q in qs.itertuples(index=False):
-        row: dict[str, Any] = {"qa_id": q.qa_id, "question": q.question, "gold": list(q.gold)}
-        t0 = time.perf_counter()
-        try:
-            res = answer(q.question, method, dry_run=dry_run, retriever=retriever)
-        except Exception as e:  # noqa: BLE001
-            row.update(error=f"{type(e).__name__}: {e}"[:300])
-            rows.append(row)
-            continue
-        row.update(method=res["method"], context_articles=[a["article_key"] for a in res["articles"]],
-                   **context_scores(res["articles"], q.gold))
-        if not dry_run:
-            text = res["answer"] or ""
-            row.update(answer=text, cost_usd=(res["usage"] or {}).get("cost_usd", 0.0),
-                       **answer_scores(text, res["articles"], q.gold, aliases))
-            if judge:
-                from src.llm.client import call_llm
+def load_progress(path: str | Path | None) -> dict[str, dict[str, Any]]:
+    """Đọc file tiến độ JSONL: {qa_id: dòng kết quả}. Bỏ qua dòng hỏng (ghi dở khi mất kết nối)."""
+    done: dict[str, dict[str, Any]] = {}
+    if path and Path(path).exists():
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(r, dict) and "qa_id" in r:
+                done[str(r["qa_id"])] = r
+    return done
 
-                try:
-                    j = call_llm(cfg["judge_prompt"],
-                                 judge_input(res["user_input"], text, getattr(q, "reference", None)),
-                                 effort=cfg["judge_effort"], json_mode=True)
-                    row.update(parse_judge(j["text"]))
-                    row["cost_usd"] = row["cost_usd"] + j.get("cost_usd", 0.0)
-                except Exception as e:  # noqa: BLE001
-                    row["judge_error"] = f"{type(e).__name__}: {e}"[:300]
-        row["latency_s"] = round(time.perf_counter() - t0, 3)
+
+def _json_default(o: Any) -> Any:
+    return o.item() if hasattr(o, "item") else str(o)  # số numpy -> số Python
+
+
+def _append_progress(path: str | Path, row: dict[str, Any]) -> None:
+    p = Path(path)
+    # Dòng cuối ghi dở (mất kết nối) không có "\n": xuống dòng trước để dòng mới không dính vào nó.
+    broken = p.exists() and p.stat().st_size > 0 and not p.read_bytes().endswith(b"\n")
+    with open(p, "a", encoding="utf-8") as f:
+        if broken:
+            f.write("\n")
+        f.write(json.dumps(row, ensure_ascii=False, default=_json_default) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def _reference(q: Any) -> str | None:
+    ref = getattr(q, "reference", None)
+    return ref if isinstance(ref, str) and ref.strip() else None  # NaN khi câu không có đáp án gốc
+
+
+def evaluate(qs: pd.DataFrame, retriever: Any, *, method: str | None = None, dry_run: bool = False,
+             judge: bool = True, aliases: dict[str, str] | None = None,
+             progress: str | Path | None = None, verbose: bool = False) -> pd.DataFrame:
+    """Chạy answer() cho từng câu và chấm. Lỗi gọi LLM ở một câu được ghi lại, không dừng cả lượt.
+
+    progress: file JSONL; câu đã có trong file (không lỗi) được lấy lại thay vì chạy lại,
+    mỗi câu mới chạy xong được ghi thêm vào file ngay.
+    """
+    cfg = load_config()["eval"]["answer"]
+    done = load_progress(progress)
+    if progress:
+        Path(progress).parent.mkdir(parents=True, exist_ok=True)
+    rows: list[dict[str, Any]] = []
+    n = len(qs)
+    for i, q in enumerate(qs.itertuples(index=False), 1):
+        prev = done.get(str(q.qa_id))
+        if prev is not None and not prev.get("error") and (dry_run or (
+                "answer" in prev and not (judge and prev.get("judge_error")))):
+            rows.append(prev)
+            if verbose:
+                print(f"[{i}/{n}] {q.qa_id}: đã có trong file tiến độ, bỏ qua", flush=True)
+            continue
+        row = _evaluate_one(q, retriever, method, dry_run, judge, aliases, cfg)
         rows.append(row)
+        if progress:
+            _append_progress(progress, row)
+        if verbose:
+            status = row.get("error") or row.get("judge_error") or (
+                f"ngữ cảnh {'trúng' if row.get('context_hit') else 'trượt'}"
+                + ("" if dry_run else f", trích dẫn {'đúng' if row.get('citation_ok') else 'chưa đúng'}"))
+            print(f"[{i}/{n}] {q.qa_id}: {status} ({row.get('latency_s', 0):.0f} giây)", flush=True)
     return pd.DataFrame(rows)
+
+
+def _evaluate_one(q: Any, retriever: Any, method: str | None, dry_run: bool, judge: bool,
+                  aliases: dict[str, str] | None, cfg: dict[str, Any]) -> dict[str, Any]:
+    row: dict[str, Any] = {"qa_id": q.qa_id, "question": q.question, "gold": list(q.gold)}
+    t0 = time.perf_counter()
+    try:
+        res = answer(q.question, method, dry_run=dry_run, retriever=retriever)
+    except Exception as e:  # noqa: BLE001
+        row.update(error=f"{type(e).__name__}: {e}"[:300])
+        return row
+    row.update(method=res["method"], context_articles=[a["article_key"] for a in res["articles"]],
+               **context_scores(res["articles"], q.gold))
+    if not dry_run:
+        text = res["answer"] or ""
+        row.update(answer=text, cost_usd=(res["usage"] or {}).get("cost_usd", 0.0),
+                   **answer_scores(text, res["articles"], q.gold, aliases))
+        if judge:
+            from src.llm.client import call_llm
+
+            try:
+                j = call_llm(cfg["judge_prompt"],
+                             judge_input(res["user_input"], text, _reference(q)),
+                             effort=cfg["judge_effort"], json_mode=True)
+                row.update(parse_judge(j["text"]))
+                row["cost_usd"] = row["cost_usd"] + j.get("cost_usd", 0.0)
+            except Exception as e:  # noqa: BLE001
+                row["judge_error"] = f"{type(e).__name__}: {e}"[:300]
+    row["latency_s"] = round(time.perf_counter() - t0, 3)
+    return row
 
 
 # ---------------------------------------------------------------- tổng hợp & báo cáo
@@ -195,9 +263,14 @@ def write_report(s: dict[str, Any], df: pd.DataFrame, meta: dict[str, Any]) -> s
         lines += ["> **DỮ LIỆU MẪU.** Lượt chạy này dùng `data/sample/answer_eval_sample.json` "
                   "(8 câu hỏi, 8 điều luật rút gọn), không phải tập test thật. Số liệu chỉ để kiểm tra "
                   "pipeline chạy đúng, không dùng để đánh giá chất lượng chatbot.\n"]
+    if meta.get("provider") == "hf_local":
+        lines += [f"> **THAM KHẢO, MODEL NHỎ CHẠY LOCAL.** Câu trả lời và điểm judge đều do `{meta.get('model')}` "
+                  "(chạy local bằng transformers, vd 4-bit trên GPU Colab) tạo ra; model tự chấm câu trả lời của chính nó nên điểm judge "
+                  "dễ bị chấm lỏng. Chỉ dùng để so sánh tương đối, không phải kết quả cuối của chatbot.\n"]
     lines += [f"- Thời điểm: {meta['time']}; phương pháp truy xuất: `{meta['method']}`; "
               f"chế độ: {'dry-run (không gọi LLM)' if meta['dry_run'] else 'gọi LLM'}"
               f"{'' if meta['dry_run'] or meta['judge'] else ', không chấm bằng LLM'}",
+              *([f"- LLM: `{meta['provider']}` / `{meta['model']}`"] if meta.get("model") else []),
               f"- Số câu: {s['n_questions']} (lỗi: {s['n_errors']})", "",
               "## Ngữ cảnh đưa vào LLM", "",
               "| Chỉ số | Giá trị |", "|---|---|",
@@ -235,7 +308,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-questions", type=int, default=None)
     ap.add_argument("--dry-run", action="store_true", help="chỉ chấm phần ngữ cảnh, không gọi LLM")
     ap.add_argument("--no-judge", action="store_true", help="không chấm bằng LLM-judge")
+    ap.add_argument("--provider", default=None,
+                    help="openai_compatible | ollama | hf_local (mặc định: LLM_PROVIDER hoặc llm.provider)")
+    ap.add_argument("--progress", default=None,
+                    help="file JSONL ghi từng câu; chạy lại cùng file thì chạy tiếp từ câu chưa xong")
+    ap.add_argument("--out-dir", default=None, help="thư mục ghi báo cáo (mặc định reports/ hoặc reports/sample/)")
     a = ap.parse_args(argv)
+    if a.provider:
+        os.environ["LLM_PROVIDER"] = a.provider
 
     c = load_config()
     cfg = c["eval"]["answer"]
@@ -252,15 +332,24 @@ def main(argv: list[str] | None = None) -> int:
         qs = load_real(a.max_questions or cfg["max_questions"])
         retriever = Retriever()
         out_dir = resolve_path("reports_dir")
+    if a.out_dir:
+        out_dir = Path(a.out_dir) if Path(a.out_dir).is_absolute() else PROJECT_ROOT / a.out_dir
     judge = cfg["judge"] and not a.no_judge
     method = a.method or c["generation"]["method"]
     print(f"{len(qs)} câu hỏi{' (DỮ LIỆU MẪU)' if sample else ''}, phương pháp {method}"
           f"{', dry-run' if a.dry_run else ''}")
 
-    df = evaluate(qs, retriever, method=method, dry_run=a.dry_run, judge=judge)
-    s = summarize(df)
     meta = {"sample": sample, "method": method, "dry_run": a.dry_run, "judge": judge,
             "time": datetime.now().isoformat(timespec="seconds")}
+    if not a.dry_run:
+        from src.llm.client import get_provider
+
+        prov = get_provider()
+        meta.update(provider=prov.name, model=prov.model)
+        print(f"LLM: {prov.name} / {prov.model}")
+    df = evaluate(qs, retriever, method=method, dry_run=a.dry_run, judge=judge,
+                  progress=a.progress, verbose=a.progress is not None)
+    s = summarize(df)
     out_dir.mkdir(parents=True, exist_ok=True)
     rep = out_dir / cfg["report_file"]
     rep.write_text(write_report(s, df, meta), encoding="utf-8")

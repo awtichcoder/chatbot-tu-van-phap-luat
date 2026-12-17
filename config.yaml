@@ -47,6 +47,20 @@ llm:
       input_per_1m: 0.0
       output_per_1m: 0.0
 
+  hf_local:
+    # Model mở chạy ngay trong tiến trình Python (transformers), dùng trên Colab GPU:
+    # notebooks/colab_llm_eval.ipynb. Chọn bằng biến môi trường LLM_PROVIDER=hf_local
+    # (hoặc --provider hf_local của answer_eval), không cần đổi llm.provider ở trên.
+    model_id: Qwen/Qwen2.5-7B-Instruct
+    model_env: HF_LOCAL_MODEL       # đặt biến này để đổi model mà không sửa config
+    load_in_4bit: true              # 4-bit NF4 (bitsandbytes) khi có GPU: model 7B dùng khoảng 5,5–6 GB VRAM
+    max_new_tokens: 768
+    max_input_tokens: 12000         # prompt dài hơn thì báo lỗi câu đó (không cắt ngữ cảnh)
+    temperature: 0.0                # 0 = greedy, chạy lại ra cùng kết quả
+    pricing:
+      input_per_1m: 0.0
+      output_per_1m: 0.0
+
 test_api:
   effort: low
 
