@@ -90,3 +90,19 @@ Mẫu:
 - Commit liên quan:
   - `74cdd73` – Chạy answer_eval dry-run trên tập test thật; sửa khớp trích dẫn với tên văn bản thật.
   - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
+
+## [17/12/2026 07:30 (UTC+7)] - Kiệt (Claude làm hộ) - main
+- Việc đã làm:
+  - Làm bước 1 của `handoff.md`: giao diện Streamlit `app.py` (ô nhập câu hỏi, câu trả lời, danh sách điều luật trong ngữ cảnh, cảnh báo trích dẫn không khớp, nút câu hỏi mẫu khi ở chế độ mẫu, xem prompt khi chưa gọi LLM).
+  - Tách logic sang `src/ui/logic.py` và viết `tests/test_ui_logic.py` (14 test). `python -m pytest tests`: 32 pass, 4 bỏ qua.
+- Quyết định kỹ thuật và lý do:
+  - Tự chọn chế độ: dữ liệu thật chỉ khi có đủ `chunks.parquet` và `bm25.pkl`, thiếu thì dùng DỮ LIỆU MẪU và nói rõ file nào thiếu, để `streamlit run app.py` luôn mở được ngay cả trên máy chưa build. Có công tắc ở thanh bên và cờ `-- --sample`, `-- --dry-run`.
+  - `llm_status()` chỉ kiểm tra có biến `OPENAI_API_KEY` (sau khi đọc `.env`) và có thư viện `openai`, không bao giờ trả về giá trị khoá. Không có thì công tắc "Gọi LLM" bị khoá và app chỉ hiện ngữ cảnh.
+  - `ask()` không ném lỗi ra giao diện: lỗi truy xuất hoặc lỗi LLM được ghi vào `AppResult.error`; lỗi LLM vẫn giữ danh sách điều luật đã tìm, thông báo lỗi đi qua `redact()` để không lộ khoá.
+  - Khi gọi LLM, `answer()` được gọi hai lần (lần dry-run để có ngữ cảnh trước, lần thật để có câu trả lời) nhưng retriever được bọc để lần hai dùng lại kết quả tìm kiếm, không tìm lại.
+  - Retriever được giữ bằng `st.cache_resource` theo chế độ, vì nạp `chunks.parquet` và `bm25.pkl` mất vài giây.
+- Vấn đề gặp phải và cách xử lý:
+  - Máy cloud phiên này mới, chưa cài thư viện nào của project (thiếu `streamlit`, `pyarrow`, `underthesea`, `rank_bm25`, `openai`, ...). Không tự cài vì cài theo `requirements.txt` cần Kiệt đồng ý, nên chưa chạy thử `streamlit run` và 4 test cần `underthesea`/`pyarrow` bị bỏ qua. Test logic không cần streamlit nên vẫn chạy được. Ghi thành bước 1 trong `handoff.md`.
+- Commit liên quan:
+  - `2954bf3` – Thêm giao diện Streamlit app.py, tách logic vào src/ui/logic.py kèm test.
+  - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
