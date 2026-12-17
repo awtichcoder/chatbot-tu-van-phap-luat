@@ -128,3 +128,77 @@ def test_main_sample_writes_to_given_dir(tmp_path, monkeypatch):
     rep = (tmp_path / "sample" / "answer_eval.md").read_text(encoding="utf-8")
     assert "DỮ LIỆU MẪU" in rep and "Số câu: 3" in rep
     assert (tmp_path / "sample" / "runs" / "answer_eval_metrics.json").exists()
+
+
+class FakeRetriever:
+    """Trả về chunk Bộ luật Lao động mẫu cho mọi câu (không cần underthesea/BM25)."""
+
+    def __init__(self, chunks):
+        self.chunks = chunks
+
+    def search(self, question, method=None, k=30):  # noqa: ARG002
+        return self.chunks[self.chunks["law_id"] == "45/2019/QH14"]
+
+
+def test_evaluate_progress_resume(sample, monkeypatch, tmp_path, capsys):
+    chunks, qs = sample
+    judge = json.dumps({"bam_nguon": 4, "trich_dan_dung": 4, "dung_trong_tam": 4, "day_du": 4,
+                        "de_hieu": 4, "hallucinations": [], "nhan_xet": "ok"})
+    calls = _fake_llm(monkeypatch, "Bồi thường [Điều 40, Khoản 2, Bộ luật Lao động].", judge)
+    prog = tmp_path / "tiendo" / "answer_eval_progress.jsonl"
+    df1 = ae.evaluate(qs.head(3), FakeRetriever(chunks), aliases={}, progress=prog, verbose=True)
+    assert len(calls) == 6 and len(prog.read_text(encoding="utf-8").splitlines()) == 3
+    assert "[3/3]" in capsys.readouterr().out
+
+    # Mất kết nối giữa lúc ghi: dòng cuối hỏng. Câu 4 đã chạy nhưng bị lỗi -> phải chạy lại.
+    with open(prog, "a", encoding="utf-8") as f:
+        f.write(json.dumps({"qa_id": qs["qa_id"].iloc[3], "error": "OutOfMemoryError: x"}) + "\n")
+        f.write('{"qa_id": "hỏng')
+    assert set(ae.load_progress(prog)) == set(qs["qa_id"].head(4))
+    calls.clear()
+    df2 = ae.evaluate(qs.head(5), FakeRetriever(chunks), aliases={}, progress=prog, verbose=True)
+    assert calls == ["answer.txt", "judge.txt"] * 2  # chỉ câu 4 (lỗi) và câu 5 (chưa có)
+    assert df2["qa_id"].tolist() == qs["qa_id"].head(5).tolist()
+    assert df2.head(3)[["answer", "judge_bam_nguon"]].equals(df1[["answer", "judge_bam_nguon"]])
+    assert "error" not in df2 or df2["error"].isna().all()
+    s = ae.summarize(df2)
+    assert s["n_questions"] == 5 and s["citation_ok"] == 1.0 and s["judge_bam_nguon"] == 4.0
+    assert ae.load_progress(prog)[qs["qa_id"].iloc[3]]["citation_ok"] is True  # dòng mới thay dòng lỗi
+
+
+def test_evaluate_progress_retries_judge_error(sample, monkeypatch, tmp_path):
+    chunks, qs = sample
+    prog = tmp_path / "p.jsonl"
+    calls = _fake_llm(monkeypatch, "Trả lời [Điều 40, Bộ luật Lao động].", "không phải JSON")
+    df = ae.evaluate(qs.head(1), FakeRetriever(chunks), aliases={}, progress=prog)
+    assert df["judge_error"].iloc[0] == "không đọc được JSON"
+    calls.clear()
+    ae.evaluate(qs.head(1), FakeRetriever(chunks), aliases={}, progress=prog)
+    assert calls == ["answer.txt", "judge.txt"]  # judge lỗi -> chấm lại
+    calls.clear()
+    ae.evaluate(qs.head(1), FakeRetriever(chunks), aliases={}, progress=prog, judge=False)
+    assert calls == []  # không chấm judge thì câu đã có câu trả lời được giữ
+
+
+def test_report_marks_local_model():
+    df = pd.DataFrame([{"qa_id": "a", "question": "q", "gold": ["x#1"], "context_articles": ["x#1"],
+                        "context_hit": True, "context_recall": 1.0, "n_articles": 1}])
+    meta = {"sample": False, "method": "bm25", "dry_run": False, "judge": True, "time": "t",
+            "provider": "hf_local", "model": "Qwen/Qwen2.5-7B-Instruct"}
+    rep = ae.write_report(ae.summarize(df), df, meta)
+    assert "THAM KHẢO, MODEL NHỎ CHẠY LOCAL" in rep and "`hf_local` / `Qwen/Qwen2.5-7B-Instruct`" in rep
+    rep = ae.write_report(ae.summarize(df), df, {**meta, "provider": "openai_compatible", "model": "m"})
+    assert "THAM KHẢO" not in rep and "`openai_compatible` / `m`" in rep
+
+
+def test_main_out_dir_and_provider(tmp_path, monkeypatch):
+    pytest.importorskip("underthesea")
+    pytest.importorskip("pyarrow")
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    assert ae.main(["--sample", "--dry-run", "--max-questions", "2", "--provider", "hf_local",
+                    "--out-dir", str(tmp_path / "local_llm")]) == 0
+    import os
+
+    assert os.environ.pop("LLM_PROVIDER") == "hf_local"
+    assert (tmp_path / "local_llm" / "answer_eval.md").exists()
+    assert (tmp_path / "local_llm" / "runs" / "answer_eval.parquet").exists()

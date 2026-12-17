@@ -4,6 +4,8 @@
   (OpenAI chính thức hoặc bất kỳ API tương thích nào). Hai chế độ llm.openai_compatible.api_mode:
   "responses" (client.responses.create) và "chat" (client.chat.completions.create).
 - ollama: gọi REST API native của Ollama (POST {host}/api/chat), model đặt trong config.
+- hf_local: model mở chạy ngay trong tiến trình Python bằng transformers (4-bit trên GPU),
+  dùng trên Colab: notebooks/colab_llm_eval.ipynb.
 
 Mỗi provider trả về (text, usage{input_tokens, output_tokens}, model_trả_về).
 KHÔNG ghi/in API key ở bất kỳ đâu.
@@ -221,8 +223,125 @@ class OllamaProvider(Provider):
                  "output_tokens": int(d.get("eval_count") or 0)}, d.get("model", self.model))
 
 
+# ---------------------------------------------------------------- Hugging Face local (transformers)
+JSON_HINT = "\n\nChỉ trả về đúng một đối tượng JSON hợp lệ, không thêm chữ nào khác."
+
+
+def build_chat_prompt(tokenizer: Any, system: str, user: str) -> str:
+    """Chuỗi prompt theo chat template của model (có lượt assistant đang mở); không có template thì nối thẳng."""
+    if getattr(tokenizer, "chat_template", None):
+        return tokenizer.apply_chat_template(
+            [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            tokenize=False, add_generation_prompt=True)
+    return f"{system}\n\n{user}\n\n"
+
+
+class HFLocalProvider(Provider):
+    """Model mở (vd Qwen2.5-7B-Instruct) chạy trong tiến trình bằng transformers.
+
+    Model nạp một lần ở lượt gọi đầu tiên. Có GPU và load_in_4bit: lượng tử hoá 4-bit NF4 (bitsandbytes),
+    tính toán fp16 (T4 không hỗ trợ bf16 tốt). Không có GPU: chạy fp32 trên CPU (chỉ hợp với model rất nhỏ).
+    temperature 0 = greedy để kết quả lặp lại được. effort không có tác dụng.
+    """
+    name = "hf_local"
+
+    def __init__(self, cfg: dict[str, Any], llm_cfg: dict[str, Any]) -> None:
+        super().__init__(cfg, llm_cfg)
+        self._tok: Any = None
+        self._model: Any = None
+
+    @property
+    def model(self) -> str:
+        env = self.cfg.get("model_env")
+        return (os.environ.get(env, "").strip() if env else "") or str(self.cfg["model_id"])
+
+    def check(self) -> str:
+        try:
+            import torch
+            import transformers
+        except ImportError as e:
+            raise LLMConfigError("hf_local cần torch và transformers (pip install torch transformers accelerate"
+                                 " bitsandbytes)") from e
+        cuda = torch.cuda.is_available()
+        quant = bool(self.cfg.get("load_in_4bit", True)) and cuda
+        if quant:
+            try:
+                import bitsandbytes  # noqa: F401
+            except ImportError as e:
+                raise LLMConfigError("load_in_4bit cần bitsandbytes: pip install bitsandbytes") from e
+        dev = torch.cuda.get_device_name(0) if cuda else "CPU"
+        return (f"model={self.model} | device={dev} | 4bit={quant} | "
+                f"transformers={transformers.__version__}")
+
+    def load(self) -> tuple[Any, Any]:
+        """Nạp tokenizer và model (một lần). Trả về (tokenizer, model)."""
+        if self._model is None:
+            self.check()
+            import torch
+            import transformers
+            from transformers import AutoModelForCausalLM, AutoTokenizer
+
+            ver = tuple(int(x) for x in transformers.__version__.split(".")[:2] if x.isdigit())
+            dtype_kw = "dtype" if ver >= (4, 56) else "torch_dtype"
+            kw: dict[str, Any] = {}
+            if torch.cuda.is_available():
+                kw["device_map"] = "auto"
+                if self.cfg.get("load_in_4bit", True):
+                    from transformers import BitsAndBytesConfig
+
+                    kw["quantization_config"] = BitsAndBytesConfig(
+                        load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
+                        bnb_4bit_compute_dtype=torch.float16)
+                kw[dtype_kw] = torch.float16
+            else:
+                kw[dtype_kw] = torch.float32
+            self._tok = AutoTokenizer.from_pretrained(self.model)
+            self._model = AutoModelForCausalLM.from_pretrained(self.model, **kw).eval()
+        return self._tok, self._model
+
+    def is_retryable(self, e: Exception) -> bool:
+        return False  # lỗi trong tiến trình (OOM, prompt quá dài) thử lại cũng hỏng như cũ
+
+    def generate(self, instructions: str, user_input: str, effort: str, json_mode: bool,
+                 mode: str | None = None) -> Result:
+        tok, model = self.load()
+        prompt = build_chat_prompt(tok, instructions + (JSON_HINT if json_mode else ""), user_input)
+        enc = tok(prompt, return_tensors="pt", add_special_tokens=False)
+        n_in = int(enc["input_ids"].shape[-1])
+        max_in = self.cfg.get("max_input_tokens")
+        if max_in and n_in > int(max_in):
+            raise ValueError(f"prompt dài {n_in} token, vượt max_input_tokens={max_in}")
+        enc = {k: v.to(model.device) for k, v in enc.items()}
+        temp = float(self.cfg.get("temperature", 0.0) or 0.0)
+        gen: dict[str, Any] = {"max_new_tokens": int(self.cfg.get("max_new_tokens", 768)),
+                               "do_sample": temp > 0}
+        if temp > 0:
+            gen["temperature"] = temp
+        pad = getattr(tok, "pad_token_id", None)
+        gen["pad_token_id"] = pad if pad is not None else getattr(tok, "eos_token_id", None)
+        try:
+            import torch
+            ctx: Any = torch.inference_mode()
+        except ImportError:  # test với model giả
+            from contextlib import nullcontext
+            ctx = nullcontext()
+        try:
+            with ctx:
+                out = model.generate(**enc, **gen)
+        except Exception as e:
+            if type(e).__name__ == "OutOfMemoryError":
+                import torch
+
+                torch.cuda.empty_cache()  # giải phóng để câu sau vẫn chạy được
+            raise
+        new = out[0][n_in:]
+        text = tok.decode(new, skip_special_tokens=True).strip()
+        return text, {"input_tokens": n_in, "output_tokens": int(len(new))}, self.model
+
+
 PROVIDERS: dict[str, type[Provider]] = {"openai_compatible": OpenAICompatibleProvider,
-                                        "ollama": OllamaProvider}
+                                        "ollama": OllamaProvider,
+                                        "hf_local": HFLocalProvider}
 
 
 def make_provider(name: str, llm_cfg: dict[str, Any]) -> Provider:
