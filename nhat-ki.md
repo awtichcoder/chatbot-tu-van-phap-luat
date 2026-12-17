@@ -136,3 +136,20 @@ Mẫu:
 - Commit liên quan:
   - `bc04173` – app.py: thêm chọn phương pháp truy xuất, dense/hybrid/rerank báo chưa dùng được và quay về BM25 khi thiếu index hoặc thư viện.
   - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
+
+## [17/12/2026 08:00 (UTC+7)] - Kiệt (Claude làm hộ) - main
+- Việc đã làm:
+  - Kiệt đồng ý chấm câu trả lời bằng LLM thật. Trên máy Kiệt, dùng bản clone có sẵn ở `C:\CNPM\AI-PhapLuat` (đang ở commit đầu `4a36ad0`), `git pull` lên `07b0588`.
+  - `.env` có sẵn trong bản clone đó, cùng `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL` với `.env` của ViSign (so từng biến, không in giá trị); `.gitignore` chặn `.env`.
+  - Cài `requirements.txt` vào `.venv` (trừ `sentence-transformers`, `faiss-cpu`) và `pytest`; `python -m src.data.build` (305 văn bản dùng được, 71.276 chunk, 19.880 điều, 1.633 câu test, trùng `reports/data_stats.md`), `python -m src.retrieval.build_bm25` (124 giây, 35,9 MB).
+  - `python scripts/test_api.py`: cả 4 lượt lỗi, nên dừng, không chạy `python -m src.eval.answer_eval`.
+- Quyết định kỹ thuật và lý do:
+  - Không tìm cách vượt chặn (ví dụ giả làm client chính thức): endpoint chủ ý giới hạn loại client được dùng, việc này cần Kiệt hỏi nhà cung cấp hoặc đổi endpoint.
+  - Giữ `reports/answer_eval.md` bản dry-run (1.633 câu, BM25: 37,1% câu có ít nhất 1 điều gold trong ngữ cảnh, 28,4% điều gold nằm trong ngữ cảnh), vì chưa có số thật để thay.
+- Vấn đề gặp phải và cách xử lý:
+  - Chế độ `responses`: `403 PermissionDeniedError`. Endpoint trung gian báo (tiếng Trung) chỉ cho phiên bản mới nhất của client lập trình tương tác chính thức gọi model OpenAI.
+  - Chế độ `chat`: `400 BadRequestError`. Endpoint đã tắt `/v1/chat/completions`, chỉ nhận `/v1/responses`.
+  - `logs/usage.csv` ghi 4 lượt lỗi, không có token và chi phí. `config.yaml` không đổi.
+  - Hai biến `OPENAI_ACTOR_AUTHORIZATION`, `OPENAI_TRANSPORT` trong `.env` không được code dùng; chưa rõ nhà cung cấp muốn dùng chúng thế nào, nên không thử.
+- Commit liên quan:
+  - Commit cập nhật `handoff.md` và `nhat-ki.md` này (không có thay đổi code).
