@@ -174,3 +174,24 @@ Mẫu:
 - Commit liên quan:
   - `a470a5c` – Chấm câu trả lời bằng model mở trên Colab: provider hf_local, notebook colab_llm_eval, chạy tiếp khi mất kết nối.
   - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
+
+## [17/12/2026 11:35 (UTC+7)] - Kiệt (Claude làm hộ, máy cloud) - main
+- Việc đã làm:
+  - Kiệt không có GPU và đồng ý build dense trên CPU máy cloud. Cài `sentence-transformers`, `faiss-cpu` (torch bản PyPI, `download.pytorch.org` bị chặn nên không lấy được bản CPU riêng).
+  - Đo tốc độ bge-m3 trên 4 nhân: fp32 4,3 chunk/s (≈ 4,5 giờ cho 71.276 chunk); bf16 20 chunk/s (CPU có AMX-BF16), cosine với fp32 ≥ 0,998 trên 192 chunk mẫu. Chọn bf16.
+  - `build_dense` lưu từng phần 4.096 chunk vào `indexes/dense_parts/` và chạy tiếp khi bị ngắt; thêm `tests/test_build_dense.py`. Embed toàn bộ mất 48 phút, ra `faiss.index` 292 MB (không commit).
+  - `retrieval_eval` trên 1.633 câu test: dense Recall@5 0.336, hybrid 0.342 (BM25 0.284); MRR@10 0.321 và 0.333 (BM25 0.267). Mỗi câu 23–27 ms sau khi nạp model.
+  - Hybrid + rerank: khoảng 4 giây/câu trên CPU (rerank 50 cặp mỗi câu). Lượt chạy bị máy dừng ở câu 1.015/1.633 sau 2 giờ (giới hạn một lệnh chạy nền); `retrieval_eval` chỉ ghi kết quả khi xong cả phương pháp nên không còn gì. Không chạy lại, chờ Kiệt chọn cách (xem `handoff.md`).
+  - App: thêm `generation.app_method: hybrid` và `default_method()`; chạy thử app trên dữ liệu thật: mặc định hybrid, câu đầu 14 giây (nạp bge-m3), không lỗi.
+- Quyết định kỹ thuật và lý do:
+  - Giữ `generation.method: bm25` dù hybrid tốt hơn: `answer()`, `answer_eval` và `notebooks/colab_llm_eval.ipynb` dùng giá trị này, mà notebook và máy Kiệt chưa có `faiss.index`, đổi sang hybrid sẽ làm chúng lỗi. App thì tự kiểm tra có index mới dùng hybrid.
+  - bf16 thay fp32 trên CPU: nhanh gần 5 lần, sai khác vector rất nhỏ; trên GPU vẫn fp16 như cũ.
+  - Phần embed ghi vào file tạm rồi mới đổi tên để không có phần hỏng khi bị ngắt; `meta.json` ghi model, kiểu số, số chunk để không ghép nhầm phần của cấu hình khác.
+- Vấn đề gặp phải và cách xử lý:
+  - Lượt rerank bị dừng giữa chừng như trên. Số dense/hybrid đã đẩy lên trước đó (`67a308b`) nên không mất.
+  - Có phiên khác đẩy lên `main` cùng lúc (`a470a5c`, `c98f513`); gộp bằng merge không conflict (`f94a545`).
+- Commit liên quan:
+  - `150587c` – Dense trên CPU: chạy bf16, build_dense lưu từng phần để chạy tiếp khi gián đoạn, kèm test.
+  - `67a308b` – Đánh giá retrieval dense và hybrid trên CPU máy cloud.
+  - `97e37b7` – app.py mặc định dùng hybrid khi máy có faiss.index.
+  - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
