@@ -242,3 +242,22 @@ Mẫu:
 - Commit liên quan:
   - `70ef756` – Notebook colab_llm_eval chấm với hybrid, `index_cache`, test.
   - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
+
+## [19/12/2026 01:10 (UTC+7)] - Kiệt (Claude làm hộ, lượt chạy đêm tự động, máy cloud) - main
+
+- Mục tiêu: phần còn lại của bước 3 trong `handoff.md`: đổi `generation.method` sang `hybrid` mà máy chưa có `faiss.index` vẫn chạy được (không cần khoá LLM, không gọi LLM).
+- Việc đã làm:
+  - `src/retrieval/availability.py` (mới): `dense_unavailable_reason` (thiếu `sentence-transformers`, `faiss-cpu`, `indexes/faiss.index`) và `resolve_default_method` (quay về `bm25` kèm cảnh báo). `src/ui/logic.py` dùng lại hàm này thay cho bản riêng.
+  - `answer()`: không truyền `method` thì chọn qua `resolve_default_method`, cảnh báo `RuntimeWarning` và ghi lý do vào `method_note`; CLI in "CẢNH BÁO" ra stderr. `method` truyền rõ thì giữ nguyên.
+  - `answer_eval`: `choose_method` chọn một lần trước khi nạp dữ liệu. Không có `--method` thì quay về BM25 kèm cảnh báo, báo cáo có dòng "Lưu ý phương pháp" và ghi phương pháp thật. `--method` dense/hybrid/hybrid_rerank mà chưa dùng được (hoặc dùng `--sample`) thì dừng ngay với mã 2.
+  - Retriever của DỮ LIỆU MẪU có `bm25_only = True`, nên dữ liệu mẫu luôn dùng BM25 kể cả khi máy có `faiss.index` thật.
+  - `config.yaml`: `generation.method: hybrid`. README thêm một đoạn về phương pháp mặc định.
+  - Thêm 10 test (`tests/test_method_fallback.py`); hai test sinh câu trả lời cũ truyền rõ `bm25`.
+- Quyết định kỹ thuật và lý do:
+  - Chỉ quay về BM25 khi dùng phương pháp mặc định. Khi người chạy gõ rõ `--method hybrid` thì báo lỗi, để số chấm không bao giờ mang nhãn hybrid mà thực ra là BM25 (giống lý do notebook không tự quay về BM25).
+  - Dừng sớm thay vì để cả 50 câu cùng lỗi trong vòng lặp.
+- Vấn đề gặp phải và cách xử lý:
+  - Máy cloud mới chưa cài `requirements.txt`, lượt chạy tự động không cài: 67 pass, 7 bỏ qua (thêm `test_main_sample_records_real_method` cần `underthesea`, `rank_bm25`), 0 lỗi, kể cả với `-W error::RuntimeWarning`. Phần ghi báo cáo đã có test riêng không cần thư viện. Trên máy đủ thư viện cần thấy 80/80 (chưa chạy).
+- Commit liên quan:
+  - `969a6de` – `generation.method` mặc định hybrid, quay về BM25 kèm cảnh báo, test.
+  - Commit cập nhật `handoff.md` và `nhat-ki.md` ngay sau đó.
