@@ -196,7 +196,7 @@ def test_resolve_method(tmp_path):
     m, note = logic.resolve_method("hybrid_rerank", none)
     assert m == "bm25" and "chưa dùng được" in note and "faiss.index" in note
     assert logic.resolve_method("khong-co", none)[0] == "bm25"
-    assert logic.resolve_method(None, none)[0] == "bm25"  # generation.method trong config là bm25
+    assert logic.resolve_method(None, none)[0] == "bm25"  # generation.method (hybrid) chưa dùng được
     f.write_bytes(b"x")
     all_ok = logic.method_options(logic.REAL, f, missing_libs=[])
     assert logic.resolve_method("hybrid", all_ok) == ("hybrid", "")

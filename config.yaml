@@ -254,8 +254,10 @@ eval:
     sample_report_dir: sample   # trong paths.reports_dir: báo cáo của lần chạy mẫu
 
 generation:
-  method: bm25                  # phương pháp truy xuất mặc định cho answer()/answer_eval (giữ bm25: notebook Colab chỉ build BM25)
-  app_method: hybrid            # app.py dùng phương pháp này khi máy có faiss.index + thư viện dense, không thì dùng method
+  method: hybrid                # phương pháp truy xuất mặc định cho answer()/answer_eval/app.py. Máy chưa có
+                                # indexes/faiss.index hoặc sentence-transformers, faiss-cpu thì tự quay về bm25 kèm
+                                # cảnh báo (src/retrieval/availability.py); answer_eval ghi phương pháp thật vào báo cáo.
+  app_method: hybrid            # app.py ưu tiên phương pháp này khi dùng được, không thì dùng method, rồi bm25
                                 # (17/12/2026 trên 1.633 câu test: Recall@5 hybrid 0.342 > dense 0.336 > bm25 0.284;
                                 #  hybrid_rerank 0.356 nhỉnh hơn chút nhưng trên CPU mất khoảng 8 giây/câu, nên giữ hybrid)
   k_chunks: 30                  # số chunk lấy ra trước khi gộp về cấp điều

@@ -113,7 +113,7 @@ def _fake_llm(monkeypatch, fn):
 
 def test_answer_dry_run_does_not_call_llm(chunks, monkeypatch):
     _fake_llm(monkeypatch, lambda *a, **k: pytest.fail("dry-run không được gọi LLM"))
-    res = answer("Nghỉ việc không báo trước có được trả lương không?", dry_run=True,
+    res = answer("Nghỉ việc không báo trước có được trả lương không?", "bm25", dry_run=True,
                  retriever=_FakeRetriever(chunks))
     assert res["answer"] is None and res["invalid_citations"] == []
     assert "<ngu_canh>" in res["user_input"] and "Câu hỏi: Nghỉ việc" in res["user_input"]
@@ -125,7 +125,7 @@ def test_answer_checks_citations(chunks, monkeypatch):
             "usage": {"input_tokens": 10, "output_tokens": 5}, "model": "fake",
             "cost_usd": 0.0, "cached": False}
     _fake_llm(monkeypatch, lambda *a, **k: fake)
-    res = answer("câu hỏi", retriever=_FakeRetriever(chunks))
+    res = answer("câu hỏi", "bm25", retriever=_FakeRetriever(chunks))
     assert res["answer"] == fake["text"]
     assert [c["article_no"] for c in res["invalid_citations"]] == ["99"]
 

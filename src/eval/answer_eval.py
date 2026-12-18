@@ -67,6 +67,7 @@ def sample_retriever(chunks: pd.DataFrame) -> Any:
     ret = Retriever(chunks)
     b = ret.cfg["bm25"]
     ret._bm25 = BM25Retriever.build(ret.texts, b["k1"], b["b"], b["remove_punct"], n_jobs=1)
+    ret.bm25_only = True  # không có faiss.index cho dữ liệu mẫu: dense/hybrid không dùng được
     return ret
 
 
@@ -175,6 +176,10 @@ def evaluate(qs: pd.DataFrame, retriever: Any, *, method: str | None = None, dry
     mỗi câu mới chạy xong được ghi thêm vào file ngay.
     """
     cfg = load_config()["eval"]["answer"]
+    if not method:  # chọn một lần cho cả lượt (cảnh báo nếu phải quay về bm25), không chọn lại từng câu
+        method, note = choose_method(None, sample=getattr(retriever, "bm25_only", False))
+        if note:
+            print("CẢNH BÁO: " + note, file=sys.stderr)
     done = load_progress(progress)
     if progress:
         Path(progress).parent.mkdir(parents=True, exist_ok=True)
@@ -270,6 +275,7 @@ def write_report(s: dict[str, Any], df: pd.DataFrame, meta: dict[str, Any]) -> s
     lines += [f"- Thời điểm: {meta['time']}; phương pháp truy xuất: `{meta['method']}`; "
               f"chế độ: {'dry-run (không gọi LLM)' if meta['dry_run'] else 'gọi LLM'}"
               f"{'' if meta['dry_run'] or meta['judge'] else ', không chấm bằng LLM'}",
+              *([f"- **Lưu ý phương pháp:** {meta['method_note']}"] if meta.get("method_note") else []),
               *([f"- LLM: `{meta['provider']}` / `{meta['model']}`"] if meta.get("model") else []),
               f"- Số câu: {s['n_questions']} (lỗi: {s['n_errors']})", "",
               "## Ngữ cảnh đưa vào LLM", "",
@@ -300,6 +306,27 @@ def write_report(s: dict[str, Any], df: pd.DataFrame, meta: dict[str, Any]) -> s
     return "\n".join(lines)
 
 
+def choose_method(requested: str | None, *, sample: bool = False,
+                  faiss_path: Path | None = None,
+                  missing_libs: list[str] | None = None) -> tuple[str | None, str]:
+    """(phương pháp, ghi chú) cho một lượt đánh giá.
+
+    Không truyền --method: dùng generation.method, quay về bm25 kèm cảnh báo nếu máy chưa có
+    faiss.index / thư viện dense (hoặc đang dùng DỮ LIỆU MẪU). Truyền --method dense/hybrid/... mà
+    chưa dùng được: trả về (None, lý do) để dừng sớm, thay vì để cả 50 câu cùng lỗi.
+    """
+    from src.retrieval.availability import DENSE_METHODS, dense_unavailable_reason, resolve_default_method
+
+    if not requested:
+        return resolve_default_method(bm25_only=sample, faiss_path=faiss_path, missing_libs=missing_libs)
+    if requested in DENSE_METHODS:
+        reason = "Dữ liệu mẫu chỉ có BM25." if sample else dense_unavailable_reason(faiss_path, missing_libs)
+        if reason:
+            return None, (f"--method {requested} chưa dùng được: {reason} "
+                          "Bỏ --method để tự quay về bm25, hoặc chạy với --method bm25.")
+    return requested, ""
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Đánh giá câu trả lời của chatbot.")
     ap.add_argument("--sample", nargs="?", const="", default=None,
@@ -320,6 +347,12 @@ def main(argv: list[str] | None = None) -> int:
     c = load_config()
     cfg = c["eval"]["answer"]
     sample = a.sample is not None
+    method, method_note = choose_method(a.method, sample=sample)
+    if method is None:
+        print("LỖI: " + method_note, file=sys.stderr)
+        return 2
+    if method_note:
+        print("CẢNH BÁO: " + method_note, file=sys.stderr)
     if sample:
         chunks, qs = load_sample(a.sample or None)
         retriever = sample_retriever(chunks)
@@ -335,12 +368,11 @@ def main(argv: list[str] | None = None) -> int:
     if a.out_dir:
         out_dir = Path(a.out_dir) if Path(a.out_dir).is_absolute() else PROJECT_ROOT / a.out_dir
     judge = cfg["judge"] and not a.no_judge
-    method = a.method or c["generation"]["method"]
     print(f"{len(qs)} câu hỏi{' (DỮ LIỆU MẪU)' if sample else ''}, phương pháp {method}"
           f"{', dry-run' if a.dry_run else ''}")
 
-    meta = {"sample": sample, "method": method, "dry_run": a.dry_run, "judge": judge,
-            "time": datetime.now().isoformat(timespec="seconds")}
+    meta = {"sample": sample, "method": method, "method_note": method_note, "dry_run": a.dry_run,
+            "judge": judge, "time": datetime.now().isoformat(timespec="seconds")}
     if not a.dry_run:
         from src.llm.client import get_provider
 

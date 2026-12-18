@@ -78,6 +78,8 @@ Hỏi trực tiếp từ dòng lệnh:
 python -m src.generation.answer --dry-run "Người lao động được nghỉ hằng năm bao nhiêu ngày?"
 ```
 
+Không truyền `--method` thì `answer` và `answer_eval` dùng `generation.method` trong `config.yaml` (hiện là `hybrid`). Máy chưa có `indexes/faiss.index` hoặc chưa cài `sentence-transformers`, `faiss-cpu` thì tự dùng BM25, in cảnh báo, và báo cáo `answer_eval` ghi phương pháp thật đã dùng. Truyền rõ `--method hybrid` mà máy chưa đủ thì `answer_eval` dừng ngay và nói thiếu gì.
+
 Bỏ `--dry-run` khi đã cấu hình LLM.
 
 ## Cấu hình LLM

@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any
 
 from src.config import load_config, resolve_path
+from src.retrieval.availability import (DENSE_LIBS, dense_unavailable_reason,  # noqa: F401
+                                        faiss_index_path)
 
 __all__ = ["REAL", "SAMPLE", "AppResult", "MethodOption", "METHOD_LABELS", "parse_app_args",
            "real_data_paths", "detect_mode", "llm_status", "method_options", "resolve_method",
@@ -33,7 +35,6 @@ METHOD_LABELS = {
     "hybrid": "Hybrid (BM25 + dense, RRF)",
     "hybrid_rerank": "Hybrid + rerank (bge-reranker-v2-m3)",
 }
-DENSE_LIBS = ("sentence_transformers", "faiss")
 
 
 @dataclass
@@ -109,10 +110,6 @@ def llm_status(env_file: Path | None = None) -> tuple[bool, str]:
 
 
 # ---------------------------------------------------------------- phương pháp truy xuất
-def faiss_index_path() -> Path:
-    return resolve_path("indexes_dir") / load_config()["retrieval"]["dense"]["faiss_file"]
-
-
 def method_options(mode: str, faiss_path: Path | None = None,
                    missing_libs: list[str] | None = None) -> list[MethodOption]:
     """Các phương pháp truy xuất theo thứ tự METHOD_LABELS, kèm dùng được không và lý do.
@@ -120,20 +117,8 @@ def method_options(mode: str, faiss_path: Path | None = None,
     BM25 luôn dùng được. Dense/hybrid/hybrid_rerank cần dữ liệu thật, thư viện sentence-transformers
     và faiss-cpu, và indexes/faiss.index (build trên GPU Colab bằng notebooks/colab_embed.ipynb).
     """
-    if missing_libs is None:
-        missing_libs = [m for m in DENSE_LIBS if importlib.util.find_spec(m) is None]
-    faiss_path = Path(faiss_path or faiss_index_path())
-    reasons: list[str] = []
-    if mode == SAMPLE:
-        reasons.append("Dữ liệu mẫu chỉ có BM25.")
-    else:
-        if missing_libs:
-            names = {"sentence_transformers": "sentence-transformers", "faiss": "faiss-cpu"}
-            reasons.append("Chưa cài " + ", ".join(names.get(m, m) for m in missing_libs) + ".")
-        if not faiss_path.exists():
-            reasons.append(f"Chưa có indexes/{faiss_path.name} (build trên GPU Colab bằng "
-                           "notebooks/colab_embed.ipynb).")
-    reason = " ".join(reasons)
+    reason = "Dữ liệu mẫu chỉ có BM25." if mode == SAMPLE \
+        else dense_unavailable_reason(faiss_path, missing_libs)
     out = []
     for m, label in METHOD_LABELS.items():
         ok = m == "bm25" or not reason
@@ -215,7 +200,10 @@ def ask(question: str, retriever: Any, *, use_llm: bool, method: str | None = No
     from src.generation.answer import answer
 
     q = " ".join((question or "").split())
-    method = method or load_config()["generation"]["method"]
+    if not method:
+        from src.retrieval.availability import resolve_default_method
+
+        method, _ = resolve_default_method(bm25_only=getattr(retriever, "bm25_only", False))
     res = AppResult(question=q, method=method, dry_run=not use_llm)
     if not q:
         res.error = "Hãy nhập câu hỏi."

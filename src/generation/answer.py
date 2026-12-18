@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import warnings
 from typing import Any
 
 import pandas as pd
@@ -100,9 +101,17 @@ def answer(question: str, method: str | None = None, *, dry_run: bool = False,
     """Trả lời câu hỏi. Trả về dict(answer, articles, usage, invalid_citations, user_input).
 
     dry_run=True: không gọi LLM, answer = None (dùng để xem prompt và ngữ cảnh).
+    method=None: dùng generation.method; nếu đó là dense/hybrid mà máy chưa có faiss.index hoặc thư viện
+    dense (hoặc retriever chỉ có BM25), quay về bm25, cảnh báo và ghi lý do vào result["method_note"].
     """
     g = load_config()["generation"]
-    method = method or g["method"]
+    note = ""
+    if not method:
+        from src.retrieval.availability import resolve_default_method
+
+        method, note = resolve_default_method(bm25_only=getattr(retriever, "bm25_only", False))
+        if note:
+            warnings.warn(note, RuntimeWarning, stacklevel=2)
     if retriever is None:
         from src.retrieval.pipeline import Retriever
 
@@ -112,7 +121,7 @@ def answer(question: str, method: str | None = None, *, dry_run: bool = False,
                                 retriever.chunks if g.get("expand_articles") else None,
                                 g.get("max_chars_per_article"))
     user_input = build_user_input(question, format_context(articles))
-    result: dict[str, Any] = {"question": question, "method": method, "articles": articles,
+    result: dict[str, Any] = {"question": question, "method": method, "method_note": note, "articles": articles,
                               "user_input": user_input, "answer": None, "usage": None,
                               "invalid_citations": []}
     if dry_run:
@@ -138,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({k: v for k, v in res.items() if k != "user_input" or a.dry_run},
                          ensure_ascii=False, indent=2))
         return 0
+    if res["method_note"]:
+        print("CẢNH BÁO: " + res["method_note"], file=sys.stderr)
     print(f"Phương pháp: {res['method']}. Điều luật đưa vào ngữ cảnh:")
     for i, art in enumerate(res["articles"], 1):
         print(f"  {i}. {art['law_title']} – Điều {art['article_no']}. {art['article_title']}")
