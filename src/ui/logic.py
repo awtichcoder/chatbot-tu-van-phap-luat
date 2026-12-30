@@ -1,7 +1,7 @@
 """Phần logic của giao diện Streamlit (app.py), tách khỏi giao diện để viết test.
 
 - detect_mode(): chọn dữ liệu thật (data/processed + indexes/bm25.pkl đã build) hay DỮ LIỆU MẪU.
-- llm_status(): có gọi được LLM không (đã có khoá trong .env hoặc biến môi trường). Không bao giờ đọc ra khoá.
+- llm_status(): kiểm tra cấu hình và model Ollama, không hiển thị khoá API.
 - load_retriever(): dựng Retriever cho dữ liệu thật, hoặc BM25 trong bộ nhớ trên dữ liệu mẫu.
 - ask(): truy xuất + (nếu có LLM) sinh câu trả lời; không có LLM thì chạy như --dry-run.
 - method_options(), resolve_method(): phương pháp truy xuất nào dùng được (dense/hybrid/rerank cần
@@ -92,17 +92,30 @@ def detect_mode(prefer_sample: bool = False,
 
 
 def llm_status(env_file: Path | None = None) -> tuple[bool, str]:
-    """(gọi được LLM không, lý do). Chỉ kiểm tra có khoá hay không, không đọc ra giá trị khoá."""
+    """Kiểm tra nhà cung cấp đang chọn mà không sinh câu trả lời."""
+    from dotenv import load_dotenv
+
+    load_dotenv(env_file or resolve_path("env_file"), override=False)
     llm = load_config()["llm"]
-    provider = llm["provider"]
+    provider = os.environ.get("LLM_PROVIDER", "").strip() or llm["provider"]
+    if provider == "hf_local":
+        model = os.environ.get(llm[provider]["model_env"], "").strip() or llm[provider]["model_id"]
+        return True, f"Dùng Hugging Face local · {model}."
+    if provider not in ("ollama", "openai_compatible"):
+        return False, "Kiểm tra lại LLM_PROVIDER hoặc llm.provider trong config.yaml."
     lib = "httpx" if provider == "ollama" else "openai"
     if importlib.util.find_spec(lib) is None:
         return False, f"Chưa cài thư viện `{lib}` nên chỉ hiện ngữ cảnh (như --dry-run)."
     if provider == "ollama":
-        return True, f"Dùng Ollama tại {llm['ollama']['host']}."
-    from dotenv import load_dotenv
+        from src.llm.providers import LLMConfigError, OllamaProvider
 
-    load_dotenv(env_file or resolve_path("env_file"), override=False)
+        # Chỉ đọc danh sách model, không chờ hết timeout sinh câu trả lời khi server tắt.
+        local = OllamaProvider(llm["ollama"], {**llm, "timeout_s": 2})
+        try:
+            local.check()
+        except LLMConfigError as e:
+            return False, str(e)
+        return True, f"Ollama · {local.model} tại {local.host}."
     key_env = llm[provider]["api_key_env"]
     if not os.environ.get(key_env, "").strip():
         return False, f"Chưa có `{key_env}` trong `.env` nên chỉ hiện ngữ cảnh (như --dry-run)."

@@ -7,7 +7,7 @@ Chạy:
     streamlit run app.py -- --method hybrid   # chọn sẵn phương pháp truy xuất (bm25|dense|hybrid|hybrid_rerank)
 
 Dữ liệu thật cần `python -m src.data.build` và `python -m src.retrieval.build_bm25` trước.
-Chưa có khoá LLM trong `.env` thì app chỉ hiện các điều luật tìm được (như --dry-run).
+Mặc định dùng Qwen qua Ollama. Khi chưa có model, app vẫn cho phép tra cứu điều luật.
 Logic nằm ở src/ui/logic.py (có test); file này chỉ là giao diện.
 """
 from __future__ import annotations

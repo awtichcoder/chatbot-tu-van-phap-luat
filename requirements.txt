@@ -1,5 +1,5 @@
 # LLM
-openai>=1.66
+openai>=1.66           # chỉ cần nếu chọn openai_compatible
 httpx>=0.27            # gọi Ollama
 python-dotenv>=1.0
 pyyaml>=6.0

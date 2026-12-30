@@ -1,6 +1,6 @@
 # Chatbot tư vấn pháp luật Việt Nam (RAG)
 
-Chatbot nhận câu hỏi pháp luật bằng tiếng Việt, tìm các điều luật liên quan trong kho 305 văn bản, rồi dùng LLM soạn câu trả lời có trích dẫn dạng `[Điều X, Khoản Y, Tên văn bản]`.
+Chatbot nhận câu hỏi pháp luật bằng tiếng Việt, tìm các điều luật liên quan trong kho 305 văn bản, rồi dùng **Qwen2.5-7B-Instruct** chạy trên máy qua Ollama để soạn câu trả lời có trích dẫn dạng `[Điều X, Khoản Y, Tên văn bản]`.
 
 > Đây là đồ án học tập. Câu trả lời chỉ để tham khảo, không thay thế tư vấn của luật sư hay văn bản pháp luật chính thức.
 
@@ -84,12 +84,22 @@ Bỏ `--dry-run` khi đã cấu hình LLM.
 
 ## Cấu hình LLM
 
-Chọn nhà cung cấp ở `llm.provider` trong [config.yaml](config.yaml), hoặc đặt biến môi trường `LLM_PROVIDER`.
+Mặc định app và dòng lệnh dùng Qwen qua [Ollama](https://ollama.com/download), không cần khoá API. Sau khi cài và mở Ollama, chạy các lệnh sau từ thư mục dự án trong môi trường Python đã cài thư viện.
+
+```bash
+ollama pull qwen2.5:7b-instruct
+python scripts/test_api.py --provider ollama
+streamlit run app.py
+```
+
+Chỉ cần tải model một lần. Nếu Ollama chưa chạy hoặc chưa có model, app vẫn hiển thị điều luật và hướng dẫn khắc phục. Khi đó hãy mở Ollama hoặc chạy `ollama serve`, kiểm tra `ollama list` rồi tải lại trang. App không tự chuyển sang GPT.
+
+Để đổi nhà cung cấp, sửa `llm.provider` trong [config.yaml](config.yaml) rồi khởi động lại app. Biến `LLM_PROVIDER` trong môi trường hoặc `.env` được ưu tiên khi app và lệnh trả lời chọn model.
 
 | Provider | Dùng khi | Cần chuẩn bị |
 |---|---|---|
-| `openai_compatible` (mặc định) | Có khoá OpenAI hoặc API tương thích | File `.env` |
-| `ollama` | Chạy model trên máy mình, không cần khoá | Cài [Ollama](https://ollama.com), `ollama pull qwen2.5:7b-instruct` |
+| `ollama` (mặc định) | Chạy Qwen trên máy mình, không cần khoá | Ollama và `qwen2.5:7b-instruct` |
+| `openai_compatible` | Có khoá OpenAI hoặc API tương thích | File `.env` |
 | `hf_local` | Có GPU, chạy model Hugging Face 4-bit | Cài thêm `torch transformers accelerate bitsandbytes` |
 
 Với `openai_compatible`, chép `.env.example` thành `.env` rồi điền:

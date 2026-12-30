@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import os
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import httpx  # chỉ dùng cho Ollama (openai SDK 3.x dùng gói httpx2 riêng)
-import openai
+
+if TYPE_CHECKING:
+    import openai
 
 PLACEHOLDER_KEY = "PASTE_KEY_HERE"
 Result = tuple[str, dict[str, int], str]
@@ -93,6 +95,8 @@ class OpenAICompatibleProvider(Provider):
         return f"key len={len(key)}, ...{key[-4:]} | base_url host={host} | model={self.model}"
 
     def client(self) -> openai.OpenAI:
+        import openai
+
         if self._client is None:
             self.check()
             base = os.environ.get(self.cfg["base_url_env"], "").strip() or None
@@ -106,12 +110,16 @@ class OpenAICompatibleProvider(Provider):
         return msg.replace(key, "***") if key and len(key) >= 8 else msg
 
     def is_retryable(self, e: Exception) -> bool:
+        import openai
+
         if isinstance(e, (openai.RateLimitError, openai.APIConnectionError, openai.APITimeoutError)):
             return True
         return isinstance(e, openai.APIStatusError) and e.status_code >= 500
 
     @staticmethod
     def _is_reasoning_param_error(e: Exception) -> bool:
+        import openai
+
         if not isinstance(e, openai.APIStatusError) or e.status_code not in (400, 422):
             return False
         msg = str(e).lower()
@@ -180,9 +188,11 @@ class OllamaProvider(Provider):
                 r = h.get(f"{self.host}/api/tags")
                 r.raise_for_status()
                 names = [m.get("name", "") for m in r.json().get("models", [])]
-        except httpx.ConnectError as e:
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:
             raise LLMConfigError(f"Không kết nối được Ollama tại {self.host} — đã chạy `ollama serve` chưa?"
                                  ) from e
+        except httpx.TimeoutException as e:
+            raise LLMConfigError("Ollama phản hồi chậm. Kiểm tra `ollama list` rồi thử lại.") from e
         except httpx.HTTPError as e:
             raise LLMConfigError(f"Ollama tại {self.host} trả lỗi: {e}") from e
         wanted = self.model if ":" in self.model else f"{self.model}:latest"

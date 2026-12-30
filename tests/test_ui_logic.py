@@ -70,6 +70,7 @@ def test_real_data_paths_from_config():
 
 
 def test_llm_status_without_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai_compatible")
     monkeypatch.setattr(logic.importlib.util, "find_spec", lambda name: object())
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     ok, note = logic.llm_status(tmp_path / ".env")
@@ -77,6 +78,7 @@ def test_llm_status_without_key(tmp_path, monkeypatch):
 
 
 def test_llm_status_with_key_never_shows_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai_compatible")
     monkeypatch.setattr(logic.importlib.util, "find_spec", lambda name: object())
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     env = tmp_path / ".env"
@@ -86,10 +88,37 @@ def test_llm_status_with_key_never_shows_key(tmp_path, monkeypatch):
     assert ok and "sk-bimat" not in note
 
 
-def test_llm_status_without_library(monkeypatch):
+def test_llm_status_without_library(tmp_path, monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "openai_compatible")
     monkeypatch.setattr(logic.importlib.util, "find_spec", lambda name: None)
-    ok, note = logic.llm_status()
+    ok, note = logic.llm_status(tmp_path / ".env")
     assert not ok and "openai" in note
+
+
+@pytest.mark.parametrize("state", ["ready", "missing", "offline", "timeout"])
+def test_ollama_status_without_api_key(tmp_path, monkeypatch, state):
+    httpx = pytest.importorskip("httpx")
+    from src.llm.providers import OllamaProvider
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    cfg = logic.load_config()["llm"]
+    monkeypatch.setitem(cfg, "provider", "ollama")
+    model = cfg["ollama"]["model"]
+
+    def tags(request):
+        assert request.method == "GET" and request.url.path == "/api/tags"
+        if state == "offline":
+            raise httpx.ConnectError("offline")
+        if state == "timeout":
+            raise httpx.ConnectTimeout("timeout")
+        return httpx.Response(200, json={"models": [{"name": model}] if state == "ready" else []})
+
+    monkeypatch.setattr(OllamaProvider, "_http", lambda self: httpx.Client(transport=httpx.MockTransport(tags)))
+    ok, note = logic.llm_status(tmp_path / ".env")
+    assert ok == (state == "ready")
+    expected = {"ready": model, "missing": f"ollama pull {model}"}
+    assert expected.get(state, "ollama serve") in note
 
 
 def test_ask_dry_run_lists_articles(chunks, monkeypatch):

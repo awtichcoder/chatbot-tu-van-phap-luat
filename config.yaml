@@ -13,9 +13,9 @@ paths:
 
 llm:
   # Nhà cung cấp: "openai_compatible" (OpenAI chính thức hoặc API tương thích) | "ollama" (chạy local)
-  provider: openai_compatible
-  timeout_s: 180
-  max_retries: 5          # số lần thử tối đa (gồm lần đầu), áp dụng cho 429/5xx/timeout
+  provider: ollama
+  timeout_s: 300          # dành thời gian nạp Qwen và xử lý ngữ cảnh trên CPU
+  max_retries: 2          # số lần thử tối đa (gồm lần đầu), áp dụng cho 429/5xx/timeout
   backoff_base_s: 2.0     # chờ = base * 2^lần_thử (+ jitter), tối đa backoff_max_s
   backoff_max_s: 60.0
   cache_enabled: true     # cache theo hash(provider + model + prompt + input + effort + json_mode)
@@ -35,9 +35,9 @@ llm:
       output_per_1m: 10.0
 
   ollama:
-    host: http://localhost:11434
+    host: http://127.0.0.1:11434
     model: qwen2.5:7b-instruct      # đổi theo model đã `ollama pull`
-    temperature: 0.2
+    temperature: 0.1
     num_ctx: 8192                   # cửa sổ ngữ cảnh (prompt answer.txt + ngữ cảnh điều luật khá dài)
     keep_alive: 5m
     # effort (low/medium/high) không có tác dụng với đa số model Ollama; với model hỗ trợ "think"
